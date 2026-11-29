@@ -1,0 +1,1606 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="المتطلبات">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<title>متتبّع المتطلبات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;600;700&display=swap">
+<style>
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+
+/* Layout: light workbench. Laptop: nav rail (right) + page + assistant panel (left). Phone: one page at a time + bottom tabs. Single light theme by the user's request. */
+:root {
+  --bg: #F6F9FB;
+  --surface: #FFFFFF;
+  --surface-2: #EFF4F7;
+  --line: #E1E8EE;
+  --fg: #22313F;
+  --muted: #6E7C89;
+  --accent: #2B93A6;
+  --accent-strong: #1F7C8E;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #E2F3F6;
+  --amber: #B7791F; --amber-soft: #FDF3E1;
+  --red: #C0504D;   --red-soft: #FCE9E8;
+  --blue: #3F72B8;  --blue-soft: #E7EFFA;
+  --violet: #7558B5; --violet-soft: #F0EBFA;
+  --green: #2F9A63; --green-soft: #E3F5EB;
+  --grey-soft: #EEF1F3;
+  --shadow: 0 8px 28px rgba(34, 49, 63, .10);
+  --font-body: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-display: "Readex Pro", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --r: 12px;
+  color-scheme: light;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.6; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--surface); }
+* { box-sizing: border-box; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; font-weight: 600; }
+
+/* ---------- shell ---------- */
+.app { display: flex; flex-direction: column; height: 100%; }
+.topbar {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line);
+  padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; align-items: center; gap: 12px; flex: none;
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.brand-mark { width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+.brand h1 { font-size: 17px; }
+.brand small { display: block; color: var(--muted); font-size: 12px; font-family: var(--font-body); }
+.top-actions { display: flex; gap: 8px; }
+
+.shell { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.rail { display: none; }
+.page { min-width: 0; overflow-y: auto; padding-block: 18px 100px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.page-inner { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.assistant { display: none; flex-direction: column; min-height: 0; background: var(--surface); }
+body[data-view="assistant"] .assistant { display: flex; padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
+body[data-view="assistant"] .page { display: none; }
+#chatToggle { display: none; }
+
+@media (min-width: 1000px) {
+  .shell { grid-template-columns: 230px minmax(0, 1fr); }
+  .shell.with-chat { grid-template-columns: 230px minmax(0, 1fr) 400px; }
+  .rail { display: flex; flex-direction: column; gap: 4px; padding: 14px 12px; border-inline-end: 1px solid var(--line); background: var(--surface); overflow-y: auto; min-height: 0; }
+  .page { padding-bottom: 32px; }
+  body[data-view] .page { display: block; }
+  .assistant { display: none; padding-bottom: 0 !important; border-inline-start: 1px solid var(--line); }
+  .shell.with-chat .assistant { display: flex; }
+  .bottomnav { display: none !important; }
+  #chatToggle { display: inline-flex; }
+}
+
+/* rail */
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; border: 0; background: none; text-align: start; width: 100%; color: var(--fg); font-weight: 500; }
+.nav-item:hover { background: var(--surface-2); }
+.nav-item[aria-current="true"] { background: var(--accent-soft); color: var(--accent-strong); }
+.nav-item svg { flex: none; color: var(--muted); }
+.nav-item[aria-current="true"] svg { color: var(--accent); }
+.nav-item .count { margin-inline-start: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rail-sep { font-size: 12px; color: var(--muted); padding: 14px 10px 4px; letter-spacing: .02em; }
+.rail-search { margin: 0 2px 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 13px; width: calc(100% - 4px); }
+.rail-proj { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; border: 0; background: none; width: 100%; text-align: start; font-size: 13.5px; }
+.rail-proj:hover { background: var(--surface-2); }
+.rail-proj[aria-current="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.rail-proj span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-proj .count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* bottom nav */
+.bottomnav {
+  position: fixed; inset: auto 0 0 0; z-index: 25; background: var(--surface); border-top: 1px solid var(--line);
+  display: grid; grid-template-columns: repeat(6, 1fr);
+  padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px);
+}
+.bottomnav button { background: none; border: 0; padding: 8px 0 9px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11.5px; color: var(--muted); }
+.bottomnav button[aria-current="true"] { color: var(--accent-strong); font-weight: 600; }
+
+/* ---------- common ---------- */
+.page-head { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.page-head .ttl { flex: 1 1 300px; min-width: min(100%, 300px); }
+.page-head > .toolbar { flex: 0 1 auto; }
+@container (max-width: 900px) { .page-head .ttl { flex-basis: 100%; } }
+.page-head h2 { font-size: 22px; }
+.page-head p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.crumb { border: 0; background: none; color: var(--accent-strong); padding: 0; font-size: 13.5px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 14px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { background: var(--accent-strong); }
+.btn.ghost { background: none; border-color: transparent; color: var(--muted); }
+.btn.small { padding: 4px 10px; font-size: 13px; }
+.btn:disabled { opacity: .55; cursor: default; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.card-h { display: flex; align-items: center; gap: 4px 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.card-h h3 { font-size: 15.5px; flex: 1 0 auto; white-space: nowrap; }
+.card-h .muted { color: var(--muted); font-size: 13px; }
+.muted { color: var(--muted); }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; text-align: start; }
+button.stat:hover { border-color: var(--accent); }
+.stat b { display: block; font-family: var(--font-display); font-size: 26px; font-variant-numeric: tabular-nums; line-height: 1.25; font-weight: 600; }
+.stat span { color: var(--muted); font-size: 13px; }
+.stat.t-amber b { color: var(--amber); } .stat.t-green b { color: var(--green); } .stat.t-accent b { color: var(--accent-strong); } .stat.t-violet b { color: var(--violet); }
+@media (max-width: 640px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stats > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .stat { padding: 9px 12px; } .stat b { font-size: 22px; }
+}
+
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.s-new { background: var(--blue-soft); color: var(--blue); }
+.s-work { background: var(--violet-soft); color: var(--violet); }
+.s-wait { background: var(--amber-soft); color: var(--amber); }
+.s-sprint { background: var(--accent-soft); color: var(--accent-strong); }
+.s-ready { background: var(--green-soft); color: var(--green); }
+.s-done { background: var(--green); color: #fff; }
+.s-stop { background: var(--red-soft); color: var(--red); }
+.s-off { background: var(--grey-soft); color: var(--muted); }
+.prio { font-size: 12px; padding: 1px 8px; border-radius: 6px; white-space: nowrap; }
+.prio-high { background: var(--red-soft); color: var(--red); } .prio-medium { background: var(--amber-soft); color: var(--amber); } .prio-low { background: var(--grey-soft); color: var(--muted); }
+.tag { font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--amber-soft); color: var(--amber); font-family: var(--font-body); font-weight: 500; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.search { min-width: 0; position: relative; display: block; }
+.toolbar .search { flex: 1 1 220px; }
+.search input { width: 100%; padding: 9px 38px 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
+.search svg { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.chip { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 11px; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); border-color: var(--accent); font-weight: 600; }
+.chip .n { font-variant-numeric: tabular-nums; opacity: .75; }
+
+/* tables */
+.tbl-wrap { overflow-x: auto; }
+table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl th { text-align: start; font-weight: 600; color: var(--muted); font-size: 12.5px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); white-space: nowrap; }
+.tbl td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl tbody tr[data-req], .tbl tbody tr[data-proj] { cursor: pointer; }
+.tbl tbody tr[data-req]:hover, .tbl tbody tr[data-proj]:hover { background: var(--surface-2); }
+.tbl .code { color: var(--muted); font-size: 12.5px; direction: ltr; text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tbl .num { font-variant-numeric: tabular-nums; text-align: center; }
+.tbl .ttl { font-weight: 600; }
+.tbl .nowrap { white-space: nowrap; }
+.mini-bar { width: 100%; min-width: 90px; height: 7px; border-radius: 6px; background: var(--surface-2); overflow: hidden; display: flex; }
+.mini-bar i { display: block; height: 100%; }
+
+/* phone list rows instead of wide tables */
+.rows { display: none; }
+.row-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); background: none; border-inline: 0; border-top: 0; width: 100%; text-align: start; align-items: center; }
+.row-item:last-child { border-bottom: 0; }
+.row-item .t { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-item .s { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; display: flex; gap: 4px 10px; flex-wrap: wrap; align-items: center; }
+.row-item .s .code { direction: ltr; }
+.page { container-type: inline-size; }
+@container (max-width: 760px) {
+  .tbl-wrap.adaptive { display: none; }
+  .rows { display: block; }
+}
+@media (max-width: 640px) {
+  .page-head .ttl { flex-basis: 100%; }
+  .page-head h2 { font-size: 20px; }
+}
+.tbl .ttl { min-width: 150px; }
+
+.empty { padding: 26px 18px; text-align: center; color: var(--muted); }
+.empty h3 { color: var(--fg); font-size: 16px; margin-bottom: 4px; }
+.note-bar { background: var(--amber-soft); color: var(--amber); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.note-bar span { flex: 1 1 200px; min-width: 0; }
+
+/* distribution */
+.dist { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.dist-bar { height: 12px; border-radius: 8px; overflow: hidden; display: flex; background: var(--surface-2); }
+.dist-bar i { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.legend b { font-variant-numeric: tabular-nums; }
+
+/* report */
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; padding: 14px 16px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+.field select, .field input { width: 100%; color: var(--fg); padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
+.report-actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 14px; }
+.ai-report { padding: 14px 16px; border-top: 1px solid var(--line); line-height: 1.8; }
+.ai-report p { margin: 0 0 8px; } .ai-report ul { margin: 4px 0 8px; padding-inline-start: 20px; }
+
+/* iOS date inputs: keep them inside their column */
+input[type="date"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 40px; box-sizing: border-box; text-align: start; line-height: 1.4; }
+input[type="date"]::-webkit-date-and-time-value { text-align: start; margin: 0; }
+input[type="date"]::-webkit-datetime-edit { padding: 0; }
+.field, .quick-add > *, .filters > * { min-width: 0; }
+
+/* auth + account */
+.auth { position: fixed; inset: 0; z-index: 80; background: var(--bg); display: grid; place-items: center; padding: 24px 16px; overflow-y: auto; }
+.auth-card { width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); }
+.auth-card h2 { font-size: 20px; }
+.auth-card p { margin: 0; color: var(--muted); font-size: 14px; }
+.auth-card input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.auth-card .btn { justify-content: center; }
+.auth-msg { font-size: 13.5px; color: var(--accent-strong); min-height: 1em; }
+.auth-msg.err { color: var(--red); }
+.linkbtn { background: none; border: 0; color: var(--accent-strong); padding: 0; font-size: 13.5px; text-align: start; }
+.member { display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.member:last-child { border-bottom: 0; }
+.member .em { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; direction: ltr; text-align: end; font-weight: 500; }
+.member select { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.role-tag { font-size: 12px; padding: 2px 9px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-strong); }
+.add-member { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 8px; padding: 12px 16px; align-items: end; border-bottom: 1px solid var(--line); }
+.add-member input, .add-member select { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+@container (max-width: 560px) { .add-member { grid-template-columns: minmax(0, 1fr); } }
+.card-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.card-body p { margin: 0; color: var(--muted); font-size: 14px; }
+/* view-only members don't get editing controls */
+body.readonly #newReq, body.readonly #newProj, body.readonly #projAddReq, body.readonly #projEdit,
+body.readonly [data-edit], body.readonly .manual, body.readonly .quick-add, body.readonly [data-quick],
+body.readonly [data-task-del], body.readonly #clearExamples, body.readonly [data-undo] { display: none !important; }
+body.readonly .chk { pointer-events: none; }
+
+/* editor */
+.edit-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.edit-form .full { grid-column: 1 / -1; }
+.edit-form input, .edit-form select, .edit-form textarea { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.edit-form textarea { resize: vertical; min-height: 110px; line-height: 1.6; }
+.edit-actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.req-label { color: var(--red); }
+@media (max-width: 480px) { .edit-form { grid-template-columns: minmax(0, 1fr); } }
+
+/* tasks */
+.task { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.task:last-child { border-bottom: 0; }
+.chk { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); flex: none; display: grid; place-items: center; color: transparent; padding: 0; margin-top: 2px; }
+.chk:hover { border-color: var(--accent); color: var(--accent); }
+.task.done .chk { background: var(--green); border-color: var(--green); color: #fff; }
+.task .tb { flex: 1; min-width: 0; cursor: pointer; }
+.task .tb:hover .t { color: var(--accent-strong); }
+.task .det { color: var(--fg); opacity: .8; font-size: 13px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.task .t { font-weight: 600; overflow-wrap: anywhere; }
+.task.done .t { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+.task .s { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 2px; }
+.task .s .late { color: var(--red); font-weight: 600; }
+.task .s .today { color: var(--amber); font-weight: 600; }
+.task .s a, .task .s .lnk { color: var(--accent-strong); background: none; border: 0; padding: 0; font-size: inherit; }
+.ttype { font-size: 12px; padding: 1px 8px; border-radius: 6px; background: var(--blue-soft); color: var(--blue); white-space: nowrap; }
+.ttype.meeting { background: var(--violet-soft); color: var(--violet); }
+.ttype.followup { background: var(--amber-soft); color: var(--amber); }
+.ttype.doc { background: var(--green-soft); color: var(--green); }
+.ttype.other { background: var(--grey-soft); color: var(--muted); }
+.task-group { padding: 8px 14px; font-size: 12.5px; font-weight: 600; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.quick-add { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto; gap: 8px; padding: 12px 16px; align-items: end; }
+.quick-add input, .quick-add select { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+@container (max-width: 760px) { .quick-add { grid-template-columns: repeat(2, minmax(0, 1fr)); } .quick-add .qa-title { grid-column: 1 / -1; } }
+
+/* ---------- assistant ---------- */
+.chat-head { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+.chat-head h2 { font-size: 16px; flex: 1; }
+.msgs { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.msg { max-width: 92%; padding: 10px 13px; border-radius: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.msg.user { align-self: flex-start; background: var(--accent-soft); color: var(--fg); border-start-start-radius: 4px; white-space: pre-wrap; }
+.msg.bot { align-self: flex-end; background: var(--surface-2); border-start-end-radius: 4px; }
+.msg.bot p { margin: 0 0 6px; } .msg.bot p:last-child { margin: 0; }
+.msg.bot ul { margin: 4px 0; padding-inline-start: 20px; }
+.thinking { color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.dots i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: currentColor; margin: 0 1px; animation: blink 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: .2s } .dots i:nth-child(3) { animation-delay: .4s }
+@keyframes blink { 0%, 80%, 100% { opacity: .25 } 40% { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
+.actions { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 13px; }
+.action { display: flex; gap: 6px; align-items: flex-start; color: var(--green); flex-wrap: wrap; }
+.action.err { color: var(--red); }
+.action svg { flex: none; margin-top: 4px; }
+.undo-row { margin-top: 8px; display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.suggest { display: flex; flex-wrap: wrap; gap: 6px; }
+.suggest button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: 13px; text-align: start; }
+.welcome { color: var(--muted); font-size: 14px; display: flex; flex-direction: column; gap: 10px; }
+.welcome h3 { color: var(--fg); font-size: 16px; }
+.composer { border-top: 1px solid var(--line); padding: 10px 12px; display: flex; gap: 8px; align-items: flex-end; background: var(--surface); }
+.composer textarea { flex: 1; min-width: 0; resize: none; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; max-height: 160px; background: var(--bg); line-height: 1.5; }
+.icon-btn { width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; flex: none; }
+.icon-btn.send { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.icon-btn[aria-pressed="true"] { background: var(--red-soft); color: var(--red); border-color: var(--red); }
+.icon-btn:disabled { opacity: .5; cursor: default; }
+
+/* ---------- drawer ---------- */
+.scrim { position: fixed; inset: 0; background: rgba(34, 49, 63, .28); z-index: 40; }
+.drawer {
+  position: fixed; z-index: 41; background: var(--surface); box-shadow: var(--shadow);
+  inset: auto 0 0 0; max-height: 92dvh; border-radius: 18px 18px 0 0; overflow-y: auto;
+  padding-block: 18px calc(24px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(18px, env(safe-area-inset-left, 0px)); padding-right: max(18px, env(safe-area-inset-right, 0px));
+}
+@media (min-width: 760px) { .drawer { inset: 0 0 0 auto; width: 520px; max-height: none; border-radius: 0; padding-top: calc(18px + env(safe-area-inset-top, 0px)); } }
+.d-top { display: flex; gap: 10px; align-items: flex-start; }
+.d-top h2 { font-size: 20px; }
+.d-code { color: var(--muted); font-size: 13px; direction: ltr; display: inline-block; }
+.d-proj { color: var(--muted); font-size: 13px; margin: 2px 0 12px; }
+.steps { display: flex; gap: 3px; margin: 12px 0 4px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2); }
+.steps i.on { background: var(--accent); }
+.steps-label { font-size: 12px; color: var(--muted); }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 16px 0; }
+.fields div { min-width: 0; }
+.fields dt { font-size: 12px; color: var(--muted); }
+.fields dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.d-sec { margin-top: 18px; }
+.d-sec h3 { font-size: 14px; margin-bottom: 8px; color: var(--muted); font-family: var(--font-body); font-weight: 600; }
+.desc { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 12px; overflow-wrap: anywhere; }
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline li { position: relative; padding: 0 22px 14px 0; }
+.timeline li::before { content: ""; position: absolute; right: 5px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.timeline li::after { content: ""; position: absolute; right: 9px; top: 20px; bottom: 0; width: 1px; background: var(--line); }
+.timeline li:last-child::after { display: none; }
+.timeline .when { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.timeline .note { font-size: 13.5px; margin-top: 2px; overflow-wrap: anywhere; }
+.manual { display: grid; gap: 8px; background: var(--bg); border-radius: 10px; padding: 12px; }
+.manual .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.manual select, .manual input { flex: 1 1 160px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+
+.toast { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: #fff; padding: 9px 16px; border-radius: 10px; font-size: 14px; box-shadow: var(--shadow); max-width: calc(100% - 32px); }
+</style>
+</head>
+<body>
+
+
+<div class="app" dir="rtl" lang="ar">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>
+      </div>
+      <div><h1>متتبّع المتطلبات</h1><small>من وصول المتطلب إلى البيئة الحية</small></div>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="accountBtn" type="button" data-nav="account" aria-label="الحساب والمستخدمين" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+      </button>
+      <button class="btn" id="chatToggle" type="button" aria-pressed="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>المساعد</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="shell with-chat" id="shell">
+    <nav class="rail" id="rail" aria-label="التنقل"></nav>
+    <main class="page" id="page"><div class="page-inner" id="pageInner"></div></main>
+    <section class="assistant" id="assistant" aria-label="المساعد">
+      <div class="chat-head">
+        <h2>المساعد الذكي</h2>
+        <button class="btn ghost small" id="newChat" type="button">محادثة جديدة</button>
+      </div>
+      <div class="msgs" id="msgs" aria-live="polite"></div>
+      <form class="composer" id="composer">
+        <button class="icon-btn" id="mic" type="button" aria-label="إملاء صوتي" aria-pressed="false" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <textarea id="input" rows="1" placeholder="اكتبي طلبك… مثال: أضف متطلب جديد من أحمد عن تقرير المبيعات"></textarea>
+        <button class="icon-btn send" id="send" type="submit" aria-label="إرسال">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transform:scaleX(-1)"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <nav class="bottomnav" id="bottomnav" aria-label="التنقل"></nav>
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" hidden aria-modal="true" role="dialog" aria-label="تفاصيل المتطلب"></aside>
+  <div class="toast" id="toast" hidden></div>
+</div>
+
+<div class="auth" id="auth" dir="rtl" lang="ar">
+  <form class="auth-card" id="authForm" novalidate>
+    <div class="brand-mark" aria-hidden="true" style="width:44px;height:44px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg></div>
+    <h2 id="authTitle">تسجيل الدخول</h2>
+    <p id="authHint">متتبّع المتطلبات: من وصول المتطلب إلى البيئة الحية</p>
+    <label class="field">البريد الإلكتروني<input id="authEmail" type="email" autocomplete="email" dir="ltr" required></label>
+    <label class="field" id="authPassWrap">كلمة المرور<input id="authPass" type="password" autocomplete="current-password" dir="ltr" minlength="6" required></label>
+    <button class="btn primary" type="submit" id="authSubmit">دخول</button>
+    <div class="auth-msg" id="authMsg" role="status"></div>
+    <button class="linkbtn" type="button" id="authSwitch">ما عندك حساب؟ أنشئي حساباً جديداً</button>
+    <button class="linkbtn" type="button" id="authForgot">نسيتِ كلمة المرور؟</button>
+    <button class="btn" type="button" id="authLogout" hidden>تسجيل الخروج</button>
+  </form>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+/* ---------- constants ---------- */
+const STATUSES = [
+  { key: "new",          label: "وصل المتطلب",            cls: "s-new",    step: 0, color: "#3F72B8" },
+  { key: "analysis",     label: "قيد التحليل",             cls: "s-work",   step: 1, color: "#9B86D0" },
+  { key: "clarify",      label: "بانتظار توضيح",           cls: "s-wait",   step: 1, color: "#E3A94F" },
+  { key: "approval",     label: "بانتظار الاعتماد",        cls: "s-wait",   step: 2, color: "#C98A2E" },
+  { key: "approved",     label: "معتمد",                   cls: "s-work",   step: 3, color: "#7FA8D9" },
+  { key: "sprint_ready", label: "جاهز للسبرينت",           cls: "s-sprint", step: 4, color: "#2B93A6" },
+  { key: "development",  label: "قيد التطوير",             cls: "s-work",   step: 5, color: "#7558B5" },
+  { key: "testing",      label: "قيد الاختبار",            cls: "s-work",   step: 6, color: "#B49BE0" },
+  { key: "uat",          label: "اختبار المستخدم UAT",     cls: "s-work",   step: 7, color: "#5E86C9" },
+  { key: "ready",        label: "جاهز للرفع",              cls: "s-ready",  step: 8, color: "#6CC497" },
+  { key: "released",     label: "مرفوع على البيئة الحية",  cls: "s-done",   step: 9, color: "#2F9A63" },
+  { key: "on_hold",      label: "معلّق",                   cls: "s-stop",   step: -1, color: "#C0504D" },
+  { key: "cancelled",    label: "ملغى",                    cls: "s-off",    step: -1, color: "#C5CDD4" },
+];
+const STEP_COUNT = 10;
+const ST = Object.fromEntries(STATUSES.map(s => [s.key, s]));
+const PRIORITIES = { high: "عالية", medium: "متوسطة", low: "منخفضة" };
+const PRIO_ORDER = { high: 0, medium: 1, low: 2 };
+const DONE = ["released", "cancelled"];
+const WAITING = ["clarify", "approval", "on_hold"];
+const GROUPS = {
+  "": "كل الحالات", _active: "غير منتهية", _waiting: "بانتظار طرف آخر أو معلّقة", _sprint: "جاهزة للسبرينت",
+  _dev: "في التطوير والاختبار", _ready: "جاهزة للرفع", _released: "مرفوعة على البيئة الحية",
+};
+const TASK_TYPES = { email: "إيميل", meeting: "اجتماع", followup: "متابعة", doc: "توثيق", other: "مهمة" };
+const TASK_STATUSES = { todo: "لم تبدأ", doing: "جارية", done: "منجزة" };
+const inGroup = (r, g) => {
+  if (!g) return true;
+  if (g === "_active") return !DONE.includes(r.status);
+  if (g === "_waiting") return WAITING.includes(r.status);
+  if (g === "_sprint") return r.status === "sprint_ready";
+  if (g === "_dev") return ["development", "testing", "uat"].includes(r.status);
+  if (g === "_ready") return r.status === "ready";
+  if (g === "_released") return r.status === "released";
+  return r.status === g;
+};
+
+/* ---------- state ---------- */
+const state = {
+  db: null, projects: new Map(), reqs: new Map(), tasks: new Map(), loaded: { p: false, r: false, t: false }, failed: "", taskFilter: "open", confirmTask: null,
+  view: "home", projectId: null, projFilter: { q: "", status: "" }, projListQ: "", railQ: "",
+  report: { project: "", group: "", from: "", to: "" }, aiReport: "", aiBusy: false,
+  detail: null, editing: null, busy: false, ctl: null, confirmClear: false,
+};
+let chat = [];
+try { chat = JSON.parse(localStorage.getItem("ba-chat") || "[]"); if (!Array.isArray(chat)) chat = []; } catch { chat = []; }
+const saveChat = () => { try { localStorage.setItem("ba-chat", JSON.stringify(chat.slice(-40))); } catch {} };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const fmtDate = s => { if (!s) return "—"; const d = new Date(s.length === 10 ? s + "T00:00:00" : s); if (isNaN(d)) return String(s); return d.toLocaleDateString("ar-SA-u-ca-gregory-nu-latn", { year: "numeric", month: "short", day: "numeric" }); };
+const fmtDateTime = s => { const d = new Date(s); if (isNaN(d)) return "—"; return d.toLocaleString("ar-SA-u-ca-gregory-nu-latn", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
+const statusOf = k => ST[k] || ST.new;
+const pill = k => { const s = statusOf(k); return `<span class="pill ${s.cls}">${esc(s.label)}</span>`; };
+const prio = p => PRIORITIES[p] ? `<span class="prio prio-${p}">${PRIORITIES[p]}</span>` : "";
+const rid = () => Math.random().toString(36).slice(2, 8);
+const daysSince = iso => { const d = new Date(iso); return isNaN(d) ? 0 : Math.max(0, Math.floor((Date.now() - d) / 864e5)); };
+const isWide = () => window.matchMedia("(min-width: 1000px)").matches;
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 2800); }
+
+/* ---------- data helpers ---------- */
+const projList = () => [...state.projects.values()].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ar"));
+const reqList = () => [...state.reqs.values()].sort((a, b) => String(b.requestDate || "").localeCompare(String(a.requestDate || "")) || String(b.id).localeCompare(String(a.id)));
+const reqsOf = pid => reqList().filter(r => r.projectId === pid);
+const projName = pid => state.projects.get(pid)?.name || "غير محدد";
+function nextReqCode() { let max = 0; for (const r of state.reqs.values()) { const m = /(\d+)$/.exec(r.id); if (m) max = Math.max(max, +m[1]); } return "REQ-" + String(max + 1).padStart(3, "0"); }
+function findProject(k) {
+  k = String(k || "").trim(); if (!k) return null;
+  if (state.projects.has(k)) return state.projects.get(k);
+  const low = k.toLowerCase();
+  return projList().find(p => String(p.name || "").trim().toLowerCase() === low) || null;
+}
+function findReq(id) {
+  const k = String(id || "").trim().toUpperCase();
+  if (state.reqs.has(k)) return state.reqs.get(k);
+  const m = /(\d+)$/.exec(k); if (m) { const c = "REQ-" + String(+m[1]).padStart(3, "0"); if (state.reqs.has(c)) return state.reqs.get(c); }
+  return null;
+}
+const taskList = () => [...state.tasks.values()].sort((a, b) => ((a.status === "done") - (b.status === "done")) || String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")) || String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+const openTasks = () => taskList().filter(t => t.status !== "done");
+function nextTaskCode() { let max = 0; for (const t of state.tasks.values()) { const m = /(\d+)$/.exec(t.id); if (m) max = Math.max(max, +m[1]); } return "TSK-" + String(max + 1).padStart(3, "0"); }
+function findTask(id) {
+  const k = String(id || "").trim().toUpperCase();
+  if (state.tasks.has(k)) return state.tasks.get(k);
+  const m = /(\d+)$/.exec(k); if (m) { const c = "TSK-" + String(+m[1]).padStart(3, "0"); if (state.tasks.has(c)) return state.tasks.get(c); }
+  return null;
+}
+const taskCreated = t => t.createdDate || String(t.createdAt || "").slice(0, 10);
+const dueKind = t => { if (t.status === "done" || !t.dueDate) return ""; const d = todayISO(); return t.dueDate < d ? "late" : t.dueDate === d ? "today" : ""; };
+function lastChange(r) { const h = Array.isArray(r.history) ? r.history : []; return h.length ? h[h.length - 1].at : r.updatedAt; }
+function projStats(pid) {
+  const all = reqsOf(pid);
+  const c = k => all.filter(r => inGroup(r, k)).length;
+  return { total: all.length, active: c("_active"), waiting: c("_waiting"), sprint: c("_sprint"), dev: c("_dev"), ready: c("_ready"), released: c("_released"), all };
+}
+function distBar(list, cls = "mini-bar") {
+  if (!list.length) return `<span class="${cls}" aria-hidden="true"></span>`;
+  const counts = {}; list.forEach(r => { counts[r.status] = (counts[r.status] || 0) + 1; });
+  const order = [...STATUSES].reverse();
+  return `<span class="${cls}" aria-hidden="true">${order.filter(s => counts[s.key]).map(s => `<i style="width:${counts[s.key] / list.length * 100}%;background:${s.color}" title="${esc(s.label)}"></i>`).join("")}</span>`;
+}
+
+/* ---------- navigation ---------- */
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  projects: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
+  sprint: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  tasks: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
+  reports: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  assistant: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+};
+const icon = k => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+const NAV = [["home", "الرئيسية"], ["projects", "المشاريع"], ["tasks", "المهام"], ["sprint", "السبرينت"], ["reports", "التقارير"]];
+const HASHES = ["home", "projects", "tasks", "sprint", "reports", "assistant", "account"];
+
+function go(view, opts = {}) {
+  if (view === "assistant" && isWide()) { setChat(true); $("input").focus(); return; }
+  if (view === "project") { state.projectId = opts.id; state.projFilter = { q: "", status: opts.status || "" }; }
+  if (opts.report) { Object.assign(state.report, opts.report); state.aiReport = ""; }
+  state.view = view;
+  document.body.dataset.view = view;
+  if (HASHES.includes(view) && location.hash !== "#" + view) { try { history.replaceState(null, "", "#" + view); } catch {} }
+  renderNav(); renderPage();
+  $("page").scrollTop = 0;
+  if (view === "assistant") scrollChat();
+}
+function setChat(open) {
+  $("shell").classList.toggle("with-chat", open);
+  $("chatToggle").setAttribute("aria-pressed", String(open));
+  try { localStorage.setItem("ba-chat-open", open ? "1" : "0"); } catch {}
+}
+$("chatToggle").addEventListener("click", () => setChat(!$("shell").classList.contains("with-chat")));
+try { if (localStorage.getItem("ba-chat-open") === "0") setChat(false); } catch {}
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (HASHES.includes(h) && h !== state.view) go(h); });
+
+function renderNav() {
+  const counts = { projects: state.projects.size, tasks: openTasks().length, sprint: [...state.reqs.values()].filter(r => r.status === "sprint_ready").length };
+  const cur = state.view === "project" ? "projects" : state.view;
+  const q = state.railQ.toLowerCase();
+  const projs = projList().filter(p => !q || String(p.name).toLowerCase().includes(q));
+  $("rail").innerHTML = NAV.map(([k, l]) => `<button type="button" class="nav-item" data-nav="${k}" aria-current="${cur === k}">${icon(k)}<span>${l}</span>${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</button>`).join("")
+    + `<div class="rail-sep">المشاريع</div>`
+    + (state.projects.size > 6 ? `<input class="rail-search" id="railSearch" placeholder="ابحث عن مشروع" aria-label="ابحث عن مشروع" value="${esc(state.railQ)}">` : "")
+    + projs.map(p => { const n = reqsOf(p.id).filter(r => !DONE.includes(r.status)).length; return `<button type="button" class="rail-proj" data-proj="${esc(p.id)}" aria-current="${state.view === "project" && state.projectId === p.id}"><span>${esc(p.name)}</span><span class="count">${n || ""}</span></button>`; }).join("")
+    + (projs.length ? "" : `<div class="muted" style="padding:6px 10px;font-size:13px">${state.projects.size ? "لا توجد نتائج" : "لا توجد مشاريع بعد"}</div>`);
+  const rs = $("railSearch");
+  if (rs) rs.oninput = e => { state.railQ = e.target.value; const pos = e.target.selectionStart; renderNav(); const n = $("railSearch"); n.focus(); n.setSelectionRange(pos, pos); };
+  $("bottomnav").innerHTML = [...NAV, ["assistant", "المساعد"]].map(([k, l]) => `<button type="button" data-nav="${k}" aria-current="${cur === k}">${icon(k)}<span>${l}</span></button>`).join("");
+}
+document.addEventListener("click", e => {
+  if (e.target.closest("#drawer")) return;
+  const n = e.target.closest("[data-nav]"); if (n) { go(n.dataset.nav); return; }
+  const p = e.target.closest("[data-proj]"); if (p) { go("project", { id: p.dataset.proj }); return; }
+  const r = e.target.closest("[data-req]"); if (r && !e.target.closest("[data-quick]")) { openDetail(r.dataset.req); return; }
+});
+
+/* ---------- shared renderers ---------- */
+function reqTable(list, { showProject = false, quick = false } = {}) {
+  if (!list.length) return `<div class="empty"><p>لا توجد متطلبات هنا.</p></div>`;
+  const head = `<tr><th>الرقم</th><th>المتطلب</th>${showProject ? "<th>المشروع</th>" : ""}<th>الحالة</th><th>الأولوية</th><th>مقدم الطلب</th><th>الجهة المسؤولة</th><th>تاريخ الطلب</th>${quick ? "<th></th>" : ""}</tr>`;
+  const qbtn = r => `<button type="button" class="btn small" data-quick="${esc(r.id)}">بدء التطوير</button>`;
+  const body = list.map(r => `<tr data-req="${esc(r.id)}">
+      <td class="code">${esc(r.id)}</td><td class="ttl">${esc(r.title)}</td>${showProject ? `<td>${esc(projName(r.projectId))}</td>` : ""}
+      <td>${pill(r.status)}</td><td>${prio(r.priority)}</td><td>${esc(r.requester || "—")}</td><td>${esc(r.responsible || "—")}</td>
+      <td class="nowrap">${esc(fmtDate(r.requestDate))}</td>${quick ? `<td>${qbtn(r)}</td>` : ""}</tr>`).join("");
+  const rows = list.map(r => `<div class="row-item" role="button" tabindex="0" data-req="${esc(r.id)}"><span class="t">${esc(r.title)}</span>${pill(r.status)}
+      <span class="s"><span class="code">${esc(r.id)}</span>${showProject ? `<span>${esc(projName(r.projectId))}</span>` : ""}${prio(r.priority)}${r.requester ? `<span>الطالب: ${esc(r.requester)}</span>` : ""}${r.responsible ? `<span>المسؤول: ${esc(r.responsible)}</span>` : ""}<span>${esc(fmtDate(r.requestDate))}</span>${quick ? qbtn(r) : ""}</span></div>`).join("");
+  return `<div class="tbl-wrap adaptive"><table class="tbl"><thead>${head}</thead><tbody>${body}</tbody></table></div><div class="rows">${rows}</div>`;
+}
+function exampleBar() {
+  if (![...state.projects.values()].some(p => p.example)) return "";
+  return `<div class="note-bar"><span>المشاريع المعلَّمة «تجريبي» بيانات توضيحية. احذفيها متى ما بدأتِ بإضافة مشاريعك.</span>${state.confirmClear ? `<button class="btn small primary" type="button" id="confirmClear">تأكيد الحذف</button><button class="btn small" type="button" id="cancelClear">إلغاء</button>` : `<button class="btn small" type="button" id="clearExamples">حذف البيانات التجريبية</button>`}</div>`;
+}
+
+/* ---------- pages ---------- */
+function renderPage() {
+  const el = $("pageInner");
+  if (state.failed) { el.innerHTML = `<div class="card empty"><h3>${esc(state.failed)}</h3></div>`; return; }
+  if (!state.loaded.p || !state.loaded.r || !state.loaded.t) { el.innerHTML = `<div class="card empty"><h3>جاري تحميل البيانات…</h3></div>`; return; }
+  if (state.view === "project" && !state.projects.has(state.projectId)) state.view = "projects";
+  const fn = { home: pageHome, projects: pageProjects, project: pageProject, tasks: pageTasks, sprint: pageSprint, reports: pageReports, account: pageAccount }[state.view];
+  if (fn) { el.innerHTML = fn(); bindPage(); }
+}
+
+function homeTasks() {
+  const open = openTasks();
+  const urgent = open.filter(t => dueKind(t)).slice(0, 8);
+  const shown = urgent.length ? urgent : open.slice(0, 5);
+  return `<div class="card"><div class="card-h"><h3>مهامي</h3><span class="muted">${open.length} مفتوحة${urgent.length ? ` · ${urgent.length} اليوم أو متأخرة` : ""}</span><button type="button" class="btn small" data-nav="tasks">كل المهام</button></div>
+    ${shown.length ? taskGroups(shown) : `<div class="empty"><p>لا توجد مهام مفتوحة.</p></div>`}</div>`;
+}
+function projectsTable(projs) {
+  const head = `<tr><th>المشروع</th><th>الجهة</th><th class="num">الكل</th><th class="num">قيد العمل</th><th class="num">للسبرينت</th><th class="num">بانتظار</th><th class="num">مرفوع</th><th style="min-width:140px">التقدم</th></tr>`;
+  const body = projs.map(({ p, s }) => `<tr data-proj="${esc(p.id)}"><td class="ttl">${esc(p.name)} ${p.example ? '<span class="tag">تجريبي</span>' : ""}</td><td class="muted">${esc(p.department || "—")}</td>
+    <td class="num">${s.total}</td><td class="num">${s.active}</td><td class="num">${s.sprint || "—"}</td><td class="num">${s.waiting || "—"}</td><td class="num">${s.released}</td><td>${distBar(s.all)}</td></tr>`).join("");
+  const rows = projs.map(({ p, s }) => `<div class="row-item" role="button" tabindex="0" data-proj="${esc(p.id)}"><span class="t">${esc(p.name)} ${p.example ? '<span class="tag">تجريبي</span>' : ""}</span><span class="muted" style="font-size:12.5px">${s.released} من ${s.total} مرفوع</span>
+    <span class="s" style="display:block">${distBar(s.all)}</span><span class="s"><span>${s.active} قيد العمل</span>${s.sprint ? `<span>${s.sprint} للسبرينت</span>` : ""}${s.waiting ? `<span>${s.waiting} بانتظار</span>` : ""}</span></div>`).join("");
+  return `<div class="tbl-wrap adaptive"><table class="tbl"><thead>${head}</thead><tbody>${body}</tbody></table></div><div class="rows">${rows}</div>`;
+}
+
+function taskRow(t, { showProject = true } = {}) {
+  const done = t.status === "done"; const dk = dueKind(t);
+  const due = t.dueDate ? `<span class="${dk}">التسليم: ${dk === "late" ? "متأخرة · " : dk === "today" ? "اليوم · " : ""}${esc(fmtDate(t.dueDate))}</span>` : "";
+  const created = `<span>أُنشئت: ${esc(fmtDate(taskCreated(t)))}</span>`;
+  const proj = showProject && t.projectId && state.projects.has(t.projectId) ? `<button type="button" class="lnk" data-proj="${esc(t.projectId)}">${esc(projName(t.projectId))}</button>` : "";
+  const req = t.requirementId && state.reqs.has(t.requirementId) ? `<button type="button" class="lnk" data-req="${esc(t.requirementId)}" dir="ltr">${esc(t.requirementId)}</button>` : "";
+  const del = state.confirmTask === t.id
+    ? `<button type="button" class="btn small primary" data-task-del-yes="${esc(t.id)}">تأكيد الحذف</button><button type="button" class="btn small" data-task-del-no>إلغاء</button>`
+    : `<button type="button" class="btn ghost small" data-task-del="${esc(t.id)}" aria-label="حذف المهمة">حذف</button>`;
+  return `<div class="task ${done ? "done" : ""}"><button type="button" class="chk" data-task-toggle="${esc(t.id)}" aria-label="${done ? "إرجاع المهمة" : "تم إنجاز المهمة"}" aria-pressed="${done}">${CHECK}</button>
+    <div class="tb" data-task-open="${esc(t.id)}" role="button" tabindex="0"><div class="t">${esc(t.title)}</div>${t.notes ? `<div class="det">${esc(t.notes)}</div>` : ""}<div class="s"><span class="ttype ${esc(t.type || "other")}">${esc(TASK_TYPES[t.type] || "مهمة")}</span>${t.status === "doing" ? "<span>جارية</span>" : ""}${created}${due}${proj}${req}</div></div>
+    <div style="display:flex;gap:6px;flex:none">${del}</div></div>`;
+}
+function taskGroups(list, opts) {
+  const d = todayISO(); const g = { late: [], today: [], soon: [], none: [], done: [] };
+  list.forEach(t => { if (t.status === "done") g.done.push(t); else if (!t.dueDate) g.none.push(t); else if (t.dueDate < d) g.late.push(t); else if (t.dueDate === d) g.today.push(t); else g.soon.push(t); });
+  const names = { late: "متأخرة", today: "اليوم", soon: "قادمة", none: "بدون موعد", done: "منجزة" };
+  return Object.entries(g).filter(([, l]) => l.length).map(([k, l]) => `<div class="task-group">${names[k]} (${l.length})</div>${l.map(t => taskRow(t, opts)).join("")}`).join("");
+}
+function quickAdd(projectId) {
+  return `<form class="quick-add" id="taskForm">
+    <label class="field qa-title">المهمة<input id="tTitle" required placeholder="مثال: إرسال إيميل لفريق التطوير بخصوص الاعتماد" autocomplete="off"></label>
+    <label class="field">النوع<select id="tType">${Object.entries(TASK_TYPES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
+    <label class="field">موعد التسليم<input type="date" id="tDue"></label>
+    <label class="field">المشروع<select id="tProj"><option value="">بدون مشروع</option>${projList().map(p => `<option value="${esc(p.id)}" ${p.id === projectId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+    <div style="display:flex;gap:6px"><button class="btn primary" type="submit">إضافة</button><button class="btn" type="button" data-task-full="${esc(projectId || "")}" title="إضافة مع التفاصيل وتاريخ الإنشاء">بالتفاصيل</button></div></form>`;
+}
+function pageTasks() {
+  const all = taskList(); const d = todayISO();
+  const F = {
+    open: ["المفتوحة", t => t.status !== "done"], today: ["اليوم", t => t.status !== "done" && t.dueDate === d],
+    late: ["المتأخرة", t => dueKind(t) === "late"], done: ["المنجزة", t => t.status === "done"], all: ["الكل", () => true],
+  };
+  const list = all.filter(F[state.taskFilter][1]);
+  return `<div class="page-head"><div class="ttl"><h2>المهام</h2><p>الإيميلات والاجتماعات والأشغال الجانبية، مرتبطة بمشروع أو بدون</p></div>
+      <button type="button" class="btn" data-nav="assistant">${icon("assistant")} أضيفيها عن طريق المساعد</button></div>
+    <div class="card"><div class="card-h"><h3>إضافة سريعة</h3></div>${quickAdd("")}</div>
+    <div class="chips">${Object.entries(F).map(([k, [l, f]]) => `<button type="button" class="chip" data-tfilter="${k}" aria-pressed="${state.taskFilter === k}">${l} <span class="n">${all.filter(f).length}</span></button>`).join("")}</div>
+    <div class="card">${list.length ? taskGroups(list) : `<div class="empty"><p>${state.taskFilter === "open" ? "لا توجد مهام مفتوحة. أضيفي مهمة من الأعلى أو قولي للمساعد مثلاً: «ذكّرني أرسل إيميل لنورة بكرة»." : "لا توجد مهام هنا."}</p></div>`}</div>`;
+}
+
+const ROLE_LABELS = { owner: "المالك", editor: "تعديل", viewer: "اطلاع فقط" };
+function pageAccount() {
+  const me = auth.email; const owner = auth.role === "owner";
+  const members = (state.members || []).slice().sort((a, b) => (a.role === "owner" ? -1 : b.role === "owner" ? 1 : a.email.localeCompare(b.email)));
+  return `<div class="page-head"><div class="ttl"><h2>الحساب والمستخدمين</h2><p>${owner ? "أضيفي زملاءك وحددي صلاحياتهم" : "معلومات حسابك"}</p></div></div>
+    <div class="card"><div class="card-h"><h3>حسابي</h3></div>
+      <div class="member"><span class="em">${esc(me)}</span><span class="role-tag">${esc(ROLE_LABELS[auth.role] || "")}</span><button type="button" class="btn small" id="logoutBtn">تسجيل الخروج</button></div></div>
+    ${owner ? `<div class="card"><div class="card-h"><h3>المستخدمين والصلاحيات</h3><span class="muted">${members.length} مستخدم</span></div>
+      <form class="add-member" id="memberForm">
+        <label class="field">البريد الإلكتروني<input id="mEmail" type="email" dir="ltr" required placeholder="name@example.com"></label>
+        <label class="field">الصلاحية<select id="mRole"><option value="editor">تعديل: يضيف ويعدّل ويحذف</option><option value="viewer">اطلاع فقط</option></select></label>
+        <button class="btn primary" type="submit">إضافة</button>
+      </form>
+      ${members.map(m => `<div class="member"><span class="em">${esc(m.email)}</span>${m.role === "owner" ? `<span class="role-tag">المالك</span>` : `<select data-mrole="${esc(m.email)}" aria-label="صلاحية ${esc(m.email)}"><option value="editor" ${m.role === "editor" ? "selected" : ""}>تعديل</option><option value="viewer" ${m.role === "viewer" ? "selected" : ""}>اطلاع فقط</option></select>
+        ${state.confirmMember === m.email ? `<button type="button" class="btn small primary" data-mdel-yes="${esc(m.email)}">تأكيد الإزالة</button><button type="button" class="btn small" data-mdel-no>إلغاء</button>` : `<button type="button" class="btn ghost small" data-mdel="${esc(m.email)}">إزالة</button>`}`}</div>`).join("")}
+      <div class="card-body"><p>بعد ما تضيفين الشخص، أرسلي له رابط التطبيق. يفتحه وينشئ حساباً بنفس البريد، وتظهر له البيانات حسب صلاحيته.</p></div></div>
+    <div class="card"><div class="card-h"><h3>البيانات</h3></div><div class="card-body">
+      <p>استوردي بياناتك من ملف نسخة احتياطية (JSON)، أو نزّلي نسخة احتياطية من كل البيانات الحالية.</p>
+      <div class="toolbar"><label class="btn">استيراد من ملف<input type="file" id="importFile" accept=".json,application/json" hidden></label><button type="button" class="btn" id="backupBtn">تنزيل نسخة احتياطية</button></div>
+    </div></div>` : ""}`;
+}
+async function loadMembers() {
+  const { data, error } = await sb.from("members").select("email, role");
+  if (!error) { state.members = data || []; if (state.view === "account") renderPage(); }
+}
+
+function pageHome() {
+  const all = reqList();
+  const c = g => all.filter(r => inGroup(r, g)).length;
+  const attention = all.filter(r => WAITING.includes(r.status)).sort((a, b) => String(lastChange(a)).localeCompare(String(lastChange(b)))).slice(0, 8);
+  const projs = projList().map(p => ({ p, s: projStats(p.id) })).sort((a, b) => b.s.active - a.s.active || a.p.name.localeCompare(b.p.name, "ar"));
+  return `${exampleBar()}
+    <div class="page-head"><div class="ttl"><h2>نظرة عامة</h2><p>كل المشاريع والمتطلبات في مكان واحد. اضغطي على أي رقم لعرض تفاصيله.</p></div>
+      <div class="toolbar"><button type="button" class="btn" id="newReq">+ متطلب جديد</button><button type="button" class="btn primary" data-nav="assistant">${icon("assistant")} اسألي المساعد</button></div></div>
+    <div class="stats">
+      <button type="button" class="stat" data-report-group=""><b>${all.length}</b><span>إجمالي المتطلبات</span></button>
+      <button type="button" class="stat t-amber" data-report-group="_waiting"><b>${c("_waiting")}</b><span>بانتظار طرف آخر أو معلّقة</span></button>
+      <button type="button" class="stat t-accent" data-nav="sprint"><b>${c("_sprint")}</b><span>جاهزة للسبرينت</span></button>
+      <button type="button" class="stat t-violet" data-report-group="_dev"><b>${c("_dev")}</b><span>في التطوير والاختبار</span></button>
+      <button type="button" class="stat t-green" data-report-group="_ready"><b>${c("_ready")}</b><span>جاهزة للرفع</span></button>
+      <button type="button" class="stat t-green" data-report-group="_released"><b>${c("_released")}</b><span>مرفوعة على البيئة الحية</span></button>
+    </div>
+    ${homeTasks()}
+    <div class="card">
+      <div class="card-h"><h3>حالة المشاريع</h3><span class="muted">${projs.length} مشروع، الأكثر نشاطاً أولاً</span></div>
+      ${projs.length ? projectsTable(projs) : `<div class="empty"><h3>لا توجد مشاريع بعد</h3><p>اطلبي من المساعد: «أضف مشروع بوابة الخدمات الإلكترونية».</p></div>`}
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>يحتاج متابعة</h3><span class="muted">بانتظار توضيح أو اعتماد أو معلّق، الأقدم أولاً</span></div>
+      ${attention.length ? reqTable(attention, { showProject: true }) : `<div class="empty"><p>لا يوجد شيء معلّق حالياً.</p></div>`}
+    </div>`;
+}
+
+function pageProjects() {
+  const q = state.projListQ.toLowerCase();
+  const projs = projList().filter(p => !q || [p.name, p.department, p.description].join(" ").toLowerCase().includes(q)).map(p => ({ p, s: projStats(p.id) }));
+  return `${exampleBar()}
+    <div class="page-head"><div class="ttl"><h2>المشاريع</h2><p>${state.projects.size} مشروع. اختاري مشروعاً لعرض حالته ومتطلباته.</p></div>
+      <div class="toolbar"><button type="button" class="btn" id="newProj">+ مشروع جديد</button><button type="button" class="btn primary" id="newReq">+ متطلب جديد</button></div></div>
+    <div class="toolbar"><label class="search">${searchIcon()}<input id="projListQ" type="search" placeholder="ابحث باسم المشروع أو الجهة" aria-label="ابحث عن مشروع" value="${esc(state.projListQ)}"></label></div>
+    <div class="card">${projs.length ? projectsTable(projs) : `<div class="empty"><h3>${state.projects.size ? "لا توجد نتائج" : "لا توجد مشاريع بعد"}</h3><p>اطلبي من المساعد إضافة مشروع جديد.</p></div>`}</div>`;
+}
+const searchIcon = () => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>`;
+
+function pageProject() {
+  const p = state.projects.get(state.projectId);
+  const s = projStats(p.id);
+  const f = state.projFilter;
+  const list = s.all.filter(r => (!f.status || r.status === f.status) && (!f.q || [r.id, r.title, r.requester, r.responsible, r.description].join(" ").toLowerCase().includes(f.q.toLowerCase())));
+  const counts = {}; s.all.forEach(r => { counts[r.status] = (counts[r.status] || 0) + 1; });
+  const chips = [["", "الكل", s.total], ...STATUSES.filter(x => counts[x.key]).map(x => [x.key, x.label, counts[x.key]])];
+  const pct = s.total ? Math.round(s.released / s.total * 100) : 0;
+  return `<div class="page-head"><div class="ttl">
+      <button type="button" class="crumb" data-nav="projects">‹ كل المشاريع</button>
+      <h2>${esc(p.name)} ${p.example ? '<span class="tag">تجريبي</span>' : ""}</h2>
+      <p>${esc([p.department, p.description].filter(Boolean).join(" · ") || "بدون وصف")}</p></div>
+      <div class="toolbar"><button type="button" class="btn primary" id="projAddReq">+ متطلب جديد</button><button type="button" class="btn" id="projEdit">تعديل المشروع</button><button type="button" class="btn" id="projReport">${icon("reports")} تقرير المشروع</button><button type="button" class="btn" id="projAsk">${icon("assistant")} اسألي عن المشروع</button></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>${s.total}</b><span>المتطلبات</span></div>
+      <div class="stat t-violet"><b>${s.active}</b><span>غير منتهية</span></div>
+      <div class="stat t-accent"><b>${s.sprint}</b><span>جاهزة للسبرينت</span></div>
+      <div class="stat t-amber"><b>${s.waiting}</b><span>بانتظار أو معلّقة</span></div>
+      <div class="stat t-green"><b>${pct}%</b><span>مرفوع (${s.released} من ${s.total})</span></div>
+    </div>
+    <div class="card"><div class="card-h"><h3>توزيع الحالات</h3></div>
+      <div class="dist">${distBar(s.all, "dist-bar")}
+        <div class="legend">${STATUSES.filter(x => counts[x.key]).map(x => `<span><i style="background:${x.color}"></i>${esc(x.label)} <b>${counts[x.key]}</b></span>`).join("") || '<span class="muted">لا توجد متطلبات بعد</span>'}</div>
+      </div></div>
+    <div class="card">
+      <div class="card-h"><h3>متطلبات المشروع</h3><span class="muted">${list.length} من ${s.total} · اضغطي على المتطلب لعرض تفاصيله</span></div>
+      <div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)">
+        <label class="search">${searchIcon()}<input id="projQ" type="search" placeholder="ابحث داخل المشروع" aria-label="ابحث داخل المشروع" value="${esc(f.q)}"></label>
+        <div class="chips">${chips.map(([k, l, n]) => `<button type="button" class="chip" data-pstatus="${k}" aria-pressed="${f.status === k}">${esc(l)} <span class="n">${n}</span></button>`).join("")}</div>
+      </div>
+      ${reqTable(list)}
+    </div>
+    <div class="card"><div class="card-h"><h3>مهام المشروع</h3><span class="muted">${taskList().filter(t => t.projectId === p.id && t.status !== "done").length} مفتوحة</span></div>
+      ${quickAdd(p.id)}
+      ${taskGroups(taskList().filter(t => t.projectId === p.id), { showProject: false }) || ""}
+    </div>`;
+}
+
+function pageSprint() {
+  const all = reqList();
+  const byPrio = (a, b) => (PRIO_ORDER[a.priority] ?? 1) - (PRIO_ORDER[b.priority] ?? 1) || String(a.requestDate).localeCompare(String(b.requestDate));
+  const ready = all.filter(r => r.status === "sprint_ready").sort(byPrio);
+  const approved = all.filter(r => r.status === "approved").sort(byPrio);
+  const inDev = all.filter(r => ["development", "testing", "uat"].includes(r.status)).sort(byPrio);
+  return `<div class="page-head"><div class="ttl"><h2>السبرينت</h2><p>الأعمال الجاهزة لدخول السبرينت، مرتبة حسب الأولوية ثم الأقدم</p></div>
+      <button type="button" class="btn" id="sprintReport">${icon("reports")} تقرير السبرينت</button></div>
+    <div class="stats">
+      <div class="stat t-accent"><b>${ready.length}</b><span>جاهزة للسبرينت</span></div>
+      <div class="stat"><b>${approved.length}</b><span>معتمدة ومرشحة</span></div>
+      <div class="stat t-violet"><b>${inDev.length}</b><span>في التطوير والاختبار</span></div>
+    </div>
+    <div class="card"><div class="card-h"><h3>جاهزة لدخول السبرينت</h3><span class="muted">«بدء التطوير» ينقل المتطلب إلى قيد التطوير</span></div>${reqTable(ready, { showProject: true, quick: true })}</div>
+    <div class="card"><div class="card-h"><h3>معتمدة ومرشحة للسبرينت القادم</h3></div>${reqTable(approved, { showProject: true })}</div>
+    <div class="card"><div class="card-h"><h3>قيد التطوير والاختبار</h3></div>${reqTable(inDev, { showProject: true })}</div>`;
+}
+
+function reportRows() {
+  const f = state.report;
+  return reqList().filter(r => (!f.project || r.projectId === f.project) && inGroup(r, f.group) && (!f.from || String(r.requestDate) >= f.from) && (!f.to || String(r.requestDate) <= f.to))
+    .sort((a, b) => projName(a.projectId).localeCompare(projName(b.projectId), "ar") || String(a.id).localeCompare(String(b.id)));
+}
+function pageReports() {
+  const f = state.report; const rows = reportRows();
+  const counts = {}; rows.forEach(r => { counts[r.status] = (counts[r.status] || 0) + 1; });
+  const statusOpts = Object.entries(GROUPS).map(([k, l]) => `<option value="${k}" ${f.group === k ? "selected" : ""}>${esc(l)}</option>`).join("")
+    + `<optgroup label="حالة محددة">${STATUSES.map(s => `<option value="${s.key}" ${f.group === s.key ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</optgroup>`;
+  return `<div class="page-head"><div class="ttl"><h2>التقارير</h2><p>اختاري النطاق، ثم نزّلي التقرير بصيغة Excel أو كتقرير جاهز للطباعة</p></div></div>
+    <div class="card">
+      <div class="filters">
+        <label class="field">المشروع<select id="rProject"><option value="">كل المشاريع</option>${projList().map(p => `<option value="${esc(p.id)}" ${f.project === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+        <label class="field">الحالة<select id="rGroup">${statusOpts}</select></label>
+        <label class="field">تاريخ الطلب من<input type="date" id="rFrom" value="${esc(f.from)}"></label>
+        <label class="field">إلى<input type="date" id="rTo" value="${esc(f.to)}"></label>
+      </div>
+      <div class="report-actions">
+        <button type="button" class="btn primary" id="dlCsv">تنزيل Excel</button>
+        <button type="button" class="btn" id="dlHtml">تنزيل تقرير للطباعة</button>
+        <button type="button" class="btn" id="aiSummary" ${state.aiBusy ? "disabled" : ""}>${state.aiBusy ? "يكتب الملخص…" : "ملخص تنفيذي بالذكاء الاصطناعي"}</button>
+        ${state.aiReport && !state.aiBusy ? `<button type="button" class="btn ghost" id="copyAi">نسخ الملخص</button>` : ""}
+      </div>
+      ${state.aiReport || state.aiBusy ? `<div class="ai-report" id="aiOut">${state.aiReport ? md(state.aiReport) : '<span class="thinking">يكتب الملخص <span class="dots"><i></i><i></i><i></i></span></span>'}</div>` : ""}
+    </div>
+    <div class="card"><div class="card-h"><h3>معاينة التقرير</h3><span class="muted">${rows.length} متطلب</span></div>
+      ${rows.length ? `<div class="dist">${distBar(rows, "dist-bar")}<div class="legend">${STATUSES.filter(x => counts[x.key]).map(x => `<span><i style="background:${x.color}"></i>${esc(x.label)} <b>${counts[x.key]}</b></span>`).join("")}</div></div>` : ""}
+      ${reqTable(rows, { showProject: !f.project })}
+    </div>`;
+}
+
+/* ---------- page bindings ---------- */
+function bindPage() {
+  const on = (id, ev, fn) => { const n = $(id); if (n) n.addEventListener(ev, fn); };
+  const keepFocus = (id, fn) => on(id, "input", e => { fn(e.target.value); const pos = e.target.selectionStart; renderPage(); const n = $(id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } });
+  keepFocus("projListQ", v => { state.projListQ = v; });
+  keepFocus("projQ", v => { state.projFilter.q = v.trim(); });
+  document.querySelectorAll("[data-pstatus]").forEach(b => b.onclick = () => { state.projFilter.status = state.projFilter.status === b.dataset.pstatus ? "" : b.dataset.pstatus; renderPage(); });
+  document.querySelectorAll("[data-report-group]").forEach(b => b.onclick = () => go("reports", { report: { project: "", group: b.dataset.reportGroup, from: "", to: "" } }));
+  on("projAddReq", "click", () => openEditor("req-new", { projectId: state.projectId }));
+  on("projEdit", "click", () => openEditor("proj-edit", { id: state.projectId }));
+  on("newReq", "click", () => openEditor("req-new", {}));
+  on("newProj", "click", () => openEditor("proj-new"));
+  on("projReport", "click", () => go("reports", { report: { project: state.projectId, group: "", from: "", to: "" } }));
+  on("sprintReport", "click", () => go("reports", { report: { project: "", group: "_sprint", from: "", to: "" } }));
+  on("projAsk", "click", () => askAbout(`أعطني ملخص حالة مشروع «${projName(state.projectId)}»: وين وصلت متطلباته، وش المعلّق، ووش الجاهز للسبرينت؟`));
+  const rset = (id, k) => on(id, "change", e => { state.report[k] = e.target.value; state.aiReport = ""; renderPage(); });
+  rset("rProject", "project"); rset("rGroup", "group"); rset("rFrom", "from"); rset("rTo", "to");
+  on("dlCsv", "click", downloadCsv); on("dlHtml", "click", downloadHtml); on("aiSummary", "click", aiSummary);
+  on("copyAi", "click", async () => { try { await navigator.clipboard.writeText(state.aiReport); toast("تم نسخ الملخص"); } catch { const r = document.createRange(); r.selectNodeContents($("aiOut")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("حدّدت النص، انسخيه يدوياً"); } });
+  document.querySelectorAll("[data-quick]").forEach(b => b.onclick = async e => {
+    e.stopPropagation(); b.disabled = true;
+    try { await applyStatus(b.dataset.quick, "development", "دخل السبرينت"); toast(`نُقل ${b.dataset.quick} إلى قيد التطوير`); } catch (err) { b.disabled = false; toast("تعذر الحفظ: " + (err.message || err.code || "")); }
+  });
+  document.querySelectorAll(".row-item[role=button]").forEach(n => n.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); n.click(); } });
+  on("taskForm", "submit", async e => {
+    e.preventDefault(); const title = $("tTitle").value.trim(); if (!title) return;
+    const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+    try { await createTask({ title, type: $("tType").value, dueDate: $("tDue").value, projectId: $("tProj").value }); toast("تمت إضافة المهمة"); }
+    catch (err) { btn.disabled = false; toast("تعذر الحفظ: " + (err.message || err.code || "")); }
+  });
+  document.querySelectorAll("[data-task-open]").forEach(n => { n.onclick = () => openEditor("task-edit", { id: n.dataset.taskOpen }); n.onkeydown = e => { if (e.key === "Enter") n.click(); }; });
+  document.querySelectorAll("[data-task-full]").forEach(b => b.onclick = () => openEditor("task-new", { projectId: b.dataset.taskFull, title: $("tTitle")?.value || "", type: $("tType")?.value, dueDate: $("tDue")?.value || "" }));
+  document.querySelectorAll("[data-tfilter]").forEach(b => b.onclick = () => { state.taskFilter = b.dataset.tfilter; renderPage(); });
+  document.querySelectorAll("[data-task-toggle]").forEach(b => b.onclick = async () => {
+    const t = state.tasks.get(b.dataset.taskToggle); if (!t) return; b.disabled = true;
+    try { await updateDoc("tasks/" + t.id, t.status === "done" ? { status: "todo", doneAt: "" } : { status: "done", doneAt: new Date().toISOString() }); }
+    catch (err) { b.disabled = false; toast("تعذر الحفظ: " + (err.message || err.code || "")); }
+  });
+  document.querySelectorAll("[data-task-del]").forEach(b => b.onclick = () => { state.confirmTask = b.dataset.taskDel; renderPage(); });
+  document.querySelectorAll("[data-task-del-no]").forEach(b => b.onclick = () => { state.confirmTask = null; renderPage(); });
+  document.querySelectorAll("[data-task-del-yes]").forEach(b => b.onclick = async () => {
+    b.disabled = true; try { await state.db.doc("tasks/" + b.dataset.taskDelYes).delete(); toast("تم حذف المهمة"); } catch (err) { toast("تعذر الحذف: " + (err.message || err.code || "")); }
+    state.confirmTask = null; renderPage();
+  });
+  on("logoutBtn", "click", () => sb.auth.signOut());
+  on("memberForm", "submit", async e => {
+    e.preventDefault(); const email = $("mEmail").value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(email)) { toast("اكتبي بريداً صحيحاً"); return; }
+    const { error } = await sb.from("members").upsert({ email, role: $("mRole").value === "viewer" ? "viewer" : "editor" });
+    if (error) toast("تعذر الإضافة: " + error.message); else { toast("تمت إضافة " + email); loadMembers(); }
+  });
+  document.querySelectorAll("[data-mrole]").forEach(sel => sel.onchange = async () => {
+    const { error } = await sb.from("members").update({ role: sel.value }).eq("email", sel.dataset.mrole);
+    if (error) toast("تعذر الحفظ: " + error.message); else { toast("تم تحديث الصلاحية"); loadMembers(); }
+  });
+  document.querySelectorAll("[data-mdel]").forEach(b => b.onclick = () => { state.confirmMember = b.dataset.mdel; renderPage(); });
+  document.querySelectorAll("[data-mdel-no]").forEach(b => b.onclick = () => { state.confirmMember = null; renderPage(); });
+  document.querySelectorAll("[data-mdel-yes]").forEach(b => b.onclick = async () => {
+    const { error } = await sb.from("members").delete().eq("email", b.dataset.mdelYes);
+    state.confirmMember = null; if (error) toast("تعذر الإزالة: " + error.message); else { toast("تمت الإزالة"); loadMembers(); }
+  });
+  on("importFile", "change", async e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text()); const rows = [];
+      for (const c of ["projects", "requirements", "tasks"]) for (const [id, d] of Object.entries(data[c] || {})) if (d && typeof d === "object") rows.push({ collection: c, id: String(id), data: d, updated_at: new Date().toISOString() });
+      if (!rows.length) { toast("الملف لا يحتوي على بيانات"); return; }
+      const { error } = await sb.from("docs").upsert(rows); if (error) throw error;
+      await Promise.all(["projects", "requirements", "tasks"].map(c => db.reload(c)));
+      toast(`تم استيراد ${rows.length} سجل`);
+    } catch (err) { toast("تعذر الاستيراد: " + (err.message || err)); }
+    e.target.value = "";
+  });
+  on("backupBtn", "click", () => {
+    const out = {}; for (const [c, m] of [["projects", state.projects], ["requirements", state.reqs], ["tasks", state.tasks]]) { out[c] = {}; for (const [id, v] of m) { const { id: _, ...rest } = v; out[c][id] = rest; } }
+    save("requirements-backup-" + todayISO() + ".json", JSON.stringify(out, null, 1));
+  });
+  on("clearExamples", "click", () => { state.confirmClear = true; renderPage(); });
+  on("cancelClear", "click", () => { state.confirmClear = false; renderPage(); });
+  on("confirmClear", "click", clearExamples);
+}
+function askAbout(text) {
+  if (isWide()) setChat(true); else go("assistant");
+  const i = $("input"); i.value = text; autoGrow(); i.focus();
+}
+
+/* ---------- reports export ---------- */
+const downloads = { async save({ filename, data }) {
+  const blob = new Blob([data], { type: /\.csv$/.test(filename) ? "text/csv;charset=utf-8" : /\.json$/.test(filename) ? "application/json" : "text/html;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+} };
+const reportTitle = () => { const f = state.report; return ["تقرير المتطلبات", f.project ? projName(f.project) : "كل المشاريع", f.group ? (GROUPS[f.group] || ST[f.group]?.label || "") : ""].filter(Boolean).join(" - "); };
+const fileStem = () => "requirements-report-" + todayISO();
+async function save(filename, data) {
+  if (!downloads) { toast("التنزيل غير متاح في هذا العرض. افتحي التطبيق من المتصفح."); return; }
+  try { await downloads.save({ filename, data }); }
+  catch (e) { if (e?.code !== "declined") toast(e?.code === "host_unavailable" ? "هذا التطبيق لا يدعم حفظ الملفات. جربي من المتصفح أو اللابتوب." : "تعذر التنزيل: " + (e?.message || e?.code || "")); }
+}
+function downloadCsv() {
+  const rows = reportRows();
+  const cols = ["رقم المتطلب", "المشروع", "العنوان", "الحالة", "الأولوية", "مقدم الطلب", "الجهة المسؤولة", "تاريخ الطلب", "تاريخ الرفع المتوقع", "آخر تغيير للحالة", "الوصف", "آخر ملاحظة"];
+  const cell = v => { const s = String(v ?? "").replace(/\r?\n/g, " "); return /[",;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const lines = [cols, ...rows.map(r => { const h = r.history || []; return [r.id, projName(r.projectId), r.title, statusOf(r.status).label, PRIORITIES[r.priority] || "", r.requester, r.responsible, r.requestDate, r.targetDate, String(lastChange(r) || "").slice(0, 10), r.description, h.length ? h[h.length - 1].note : ""]; })];
+  save(fileStem() + ".csv", "﻿" + lines.map(l => l.map(cell).join(",")).join("\r\n"));
+}
+function downloadHtml() {
+  const rows = reportRows();
+  const counts = {}; rows.forEach(r => { counts[r.status] = (counts[r.status] || 0) + 1; });
+  const groups = {}; rows.forEach(r => { (groups[r.projectId] ||= []).push(r); });
+  const sections = Object.entries(groups).map(([pid, list]) => `<h2>${esc(projName(pid))} <small>(${list.length})</small></h2>
+    <table><thead><tr><th>الرقم</th><th>المتطلب</th><th>الحالة</th><th>الأولوية</th><th>مقدم الطلب</th><th>الجهة المسؤولة</th><th>تاريخ الطلب</th><th>آخر ملاحظة</th></tr></thead><tbody>
+    ${list.map(r => { const h = r.history || []; return `<tr><td dir="ltr">${esc(r.id)}</td><td><b>${esc(r.title)}</b></td><td>${esc(statusOf(r.status).label)}</td><td>${esc(PRIORITIES[r.priority] || "")}</td><td>${esc(r.requester || "—")}</td><td>${esc(r.responsible || "—")}</td><td>${esc(r.requestDate || "—")}</td><td>${esc(h.length ? h[h.length - 1].note : "")}</td></tr>`; }).join("")}</tbody></table>`).join("");
+  const doc = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(reportTitle())}</title>
+<style>body{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;color:#22313F;margin:32px;line-height:1.6}h1{font-size:22px;margin:0}h2{font-size:17px;margin:26px 0 8px;color:#1F7C8E}small{color:#6E7C89;font-weight:400}.meta{color:#6E7C89;font-size:13px;margin-bottom:16px}
+.sum{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.sum span{background:#EFF4F7;border-radius:8px;padding:4px 10px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}th{background:#EFF4F7;text-align:right;padding:7px 8px;border-bottom:1px solid #E1E8EE}td{padding:7px 8px;border-bottom:1px solid #E1E8EE;vertical-align:top}
+.ai{background:#F6F9FB;border:1px solid #E1E8EE;border-radius:10px;padding:12px 16px;margin:14px 0}@media print{body{margin:12mm}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body>
+<h1>${esc(reportTitle())}</h1><div class="meta">تاريخ التقرير: ${esc(fmtDate(todayISO()))}${state.report.from || state.report.to ? ` · فترة الطلب: ${esc(state.report.from || "…")} إلى ${esc(state.report.to || "…")}` : ""} · عدد المتطلبات: ${rows.length}</div>
+<div class="sum">${STATUSES.filter(s => counts[s.key]).map(s => `<span>${esc(s.label)}: <b>${counts[s.key]}</b></span>`).join("")}</div>
+${state.aiReport ? `<div class="ai"><b>الملخص التنفيذي</b>${md(state.aiReport)}</div>` : ""}
+${sections || "<p>لا توجد متطلبات ضمن هذا النطاق.</p>"}</body></html>`;
+  save(fileStem() + ".html", doc);
+}
+async function aiSummary() {
+  const rows = reportRows();
+  if (!rows.length) { toast("لا توجد متطلبات ضمن هذا النطاق"); return; }
+  state.aiBusy = true; state.aiReport = ""; renderPage();
+  const data = rows.map(r => ({ id: r.id, project: projName(r.projectId), title: r.title, status: statusOf(r.status).label, priority: PRIORITIES[r.priority], requester: r.requester, responsible: r.responsible, request_date: r.requestDate, last_change: String(lastChange(r) || "").slice(0, 10), last_note: (r.history || []).slice(-1)[0]?.note || "" }));
+  try {
+    const { text } = await runAgent({ system: "أنت محلل أعمال خبير تكتب ملخصات تنفيذية عربية مختصرة ودقيقة.", messages: [{ role: "user", content: `اكتب ملخصاً تنفيذياً قصيراً باللغة العربية لتقرير متطلبات تحليل الأعمال التالي. تاريخ اليوم ${todayISO()}. النطاق: ${reportTitle()}.
+المطلوب: فقرة افتتاحية من سطرين بالأرقام، ثم نقاط عن: ما تم إنجازه ورفعه، ما هو جاهز للسبرينت، ما هو معلّق أو بانتظار طرف آخر ولماذا (مع أرقام المتطلبات)، والمخاطر أو التأخيرات الملحوظة. لا تتجاوز 200 كلمة ولا تخترع معلومات غير موجودة.
+البيانات (JSON):
+${JSON.stringify(data).slice(0, 60000)}` }] });
+    state.aiReport = text;
+  } catch (e) { state.aiReport = ""; toast(ERR[e?.code] || "تعذر إنشاء الملخص"); }
+  state.aiBusy = false; if (state.view === "reports") renderPage();
+}
+
+/* ---------- detail drawer ---------- */
+function openDetail(id) { state.editing = null; state.detail = id; renderDetail(); $("scrim").hidden = false; $("drawer").hidden = false; $("drawer").scrollTop = 0; }
+function closeDetail() { state.detail = null; state.editing = null; $("scrim").hidden = true; $("drawer").hidden = true; }
+function openEditor(mode, opts = {}) { state.editing = { mode, ...opts }; state.detail = opts.id || "__new"; renderDetail(); $("scrim").hidden = false; $("drawer").hidden = false; $("drawer").scrollTop = 0; }
+
+function renderEditor() {
+  const d = $("drawer"); const e = state.editing;
+  const opt = (obj, cur) => Object.entries(obj).map(([k, l]) => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(l)}</option>`).join("");
+  if (e.mode === "proj-new" || e.mode === "proj-edit") {
+    const p = e.mode === "proj-edit" ? state.projects.get(e.id) || {} : {};
+    d.innerHTML = `<div class="d-top"><h2 style="flex:1">${e.mode === "proj-new" ? "مشروع جديد" : "تعديل المشروع"}</h2><button class="btn ghost" data-close type="button">إغلاق</button></div>
+      <form class="edit-form" id="editForm">
+        <label class="field full">اسم المشروع <span class="req-label">*</span><input id="eName" required value="${esc(p.name || "")}"></label>
+        <label class="field full">الجهة أو الإدارة<input id="eDept" value="${esc(p.department || "")}"></label>
+        <label class="field full">الوصف<textarea id="eDesc">${esc(p.description || "")}</textarea></label>
+        <div class="edit-actions"><button class="btn primary" type="submit">حفظ</button><button class="btn" type="button" data-close>إلغاء</button>
+          ${e.mode === "proj-edit" ? (e.confirmDel ? `<button class="btn" type="button" id="eDelYes" style="color:var(--red)">تأكيد حذف المشروع${reqsOf(e.id).length ? ` و${reqsOf(e.id).length} متطلب` : ""}</button>` : `<button class="btn ghost" type="button" id="eDel" style="color:var(--red)">حذف المشروع</button>`) : ""}</div>
+      </form>`;
+    d.querySelectorAll("[data-close]").forEach(b => b.onclick = closeDetail);
+    $("eDel")?.addEventListener("click", () => { e.confirmDel = true; renderEditor(); });
+    $("eDelYes")?.addEventListener("click", async () => {
+      try { for (const r of reqsOf(e.id)) await state.db.doc("requirements/" + r.id).delete(); await state.db.doc("projects/" + e.id).delete(); closeDetail(); go("projects"); toast("تم حذف المشروع"); }
+      catch (err) { toast("تعذر الحذف: " + (err.message || err.code || "")); }
+    });
+    $("editForm").onsubmit = async ev => {
+      ev.preventDefault();
+      const name = $("eName").value.trim(); if (!name) return;
+      const dup = findProject(name); if (dup && dup.id !== e.id) { toast("يوجد مشروع بنفس الاسم"); return; }
+      const now = new Date().toISOString();
+      const data = { name, department: $("eDept").value.trim(), description: $("eDesc").value.trim(), updatedAt: now };
+      try {
+        if (e.mode === "proj-new") { const id = "p_" + rid(); await writeDoc("projects/" + id, { ...data, createdAt: now }); closeDetail(); go("project", { id }); toast("تمت إضافة المشروع"); }
+        else { await updateDoc("projects/" + e.id, data); closeDetail(); toast("تم حفظ التعديلات"); }
+      } catch (err) { toast("تعذر الحفظ: " + (err.message || err.code || "")); }
+    };
+    return;
+  }
+  if (e.mode === "task-new" || e.mode === "task-edit") {
+    const isNewT = e.mode === "task-new";
+    const t = isNewT ? { title: e.title || "", type: e.type || "email", status: "todo", dueDate: e.dueDate || "", projectId: e.projectId || "", requirementId: "", notes: "", createdDate: todayISO() } : state.tasks.get(e.id);
+    if (!t) { closeDetail(); return; }
+    const reqOpts = reqList().filter(r => !DONE.includes(r.status) || r.id === t.requirementId);
+    d.innerHTML = `<div class="d-top"><div style="flex:1;min-width:0">${isNewT ? "" : `<span class="d-code">${esc(t.id)}</span>`}<h2>${isNewT ? "مهمة جديدة" : "تفاصيل المهمة"}</h2></div><button class="btn ghost" data-close type="button">إغلاق</button></div>
+      <form class="edit-form" id="editForm">
+        <label class="field full">المهمة <span class="req-label">*</span><input id="kTitle" required value="${esc(t.title)}"></label>
+        <label class="field">النوع<select id="kType">${opt(TASK_TYPES, t.type)}</select></label>
+        <label class="field">الحالة<select id="kStatus">${opt(TASK_STATUSES, t.status)}</select></label>
+        <label class="field">تاريخ الإنشاء<input type="date" id="kCreated" value="${esc(taskCreated(t))}"></label>
+        <label class="field">موعد التسليم<input type="date" id="kDue" value="${esc(t.dueDate || "")}"></label>
+        <label class="field">المشروع<select id="kProj"><option value="">بدون مشروع</option>${projList().map(p => `<option value="${esc(p.id)}" ${p.id === t.projectId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+        <label class="field">المتطلب المرتبط<select id="kReq"><option value="">بدون متطلب</option>${reqOpts.map(r => `<option value="${esc(r.id)}" ${r.id === t.requirementId ? "selected" : ""}>${esc(r.id + " · " + r.title)}</option>`).join("")}</select></label>
+        <label class="field full">التفاصيل<textarea id="kNotes" rows="6" placeholder="مثال: محتوى الإيميل، المستلمين، نقاط الاجتماع، المطلوب بالضبط…">${esc(t.notes || "")}</textarea></label>
+        ${!isNewT && t.doneAt ? `<div class="field full">أُنجزت في ${esc(fmtDateTime(t.doneAt))}</div>` : ""}
+        <div class="edit-actions"><button class="btn primary" type="submit">${isNewT ? "إضافة المهمة" : "حفظ"}</button><button class="btn" type="button" data-close>إلغاء</button>
+          ${isNewT ? "" : (e.confirmDel ? `<button class="btn" type="button" id="eDelYes" style="color:var(--red)">تأكيد الحذف</button>` : `<button class="btn ghost" type="button" id="eDel" style="color:var(--red)">حذف المهمة</button>`)}</div>
+      </form>`;
+    d.querySelectorAll("[data-close]").forEach(b => b.onclick = closeDetail);
+    $("eDel")?.addEventListener("click", () => { e.confirmDel = true; renderEditor(); });
+    $("eDelYes")?.addEventListener("click", async () => { try { await state.db.doc("tasks/" + t.id).delete(); closeDetail(); toast("تم حذف المهمة"); } catch (err) { toast("تعذر الحذف: " + (err.message || err.code || "")); } });
+    $("kReq").onchange = ev => { const r = state.reqs.get(ev.target.value); if (r && !$("kProj").value) $("kProj").value = r.projectId; };
+    $("editForm").onsubmit = async ev => {
+      ev.preventDefault(); const title = $("kTitle").value.trim(); if (!title) return;
+      const f = { title, type: $("kType").value, status: $("kStatus").value, createdDate: $("kCreated").value || todayISO(), dueDate: $("kDue").value, projectId: $("kProj").value, requirementId: $("kReq").value, notes: $("kNotes").value.trim() };
+      const btn = ev.target.querySelector("button[type=submit]"); btn.disabled = true;
+      try {
+        if (isNewT) { const tt = $("tTitle"); if (tt) tt.value = ""; await createTask(f); toast("تمت إضافة المهمة"); }
+        else { const now = new Date().toISOString(); await updateDoc("tasks/" + t.id, { ...f, updatedAt: now, doneAt: f.status === "done" ? (t.doneAt || now) : "" }); toast("تم حفظ المهمة"); }
+        closeDetail();
+      } catch (err) { btn.disabled = false; toast("تعذر الحفظ: " + (err.message || err.code || "")); }
+    };
+    return;
+  }
+  const isNew = e.mode === "req-new";
+  const r = isNew ? { projectId: e.projectId || state.projectId || "", requestDate: todayISO(), priority: "medium", status: "new" } : state.reqs.get(e.id);
+  if (!r) { closeDetail(); return; }
+  if (!projList().length) { d.innerHTML = `<div class="d-top"><h2 style="flex:1">أضيفي مشروعاً أولاً</h2><button class="btn ghost" data-close type="button">إغلاق</button></div><p class="muted">كل متطلب يتبع مشروعاً.</p><button class="btn primary" type="button" id="goNewProj">مشروع جديد</button>`; d.querySelector("[data-close]").onclick = closeDetail; $("goNewProj").onclick = () => openEditor("proj-new"); return; }
+  d.innerHTML = `<div class="d-top"><div style="flex:1;min-width:0">${isNew ? "" : `<span class="d-code">${esc(r.id)}</span>`}<h2>${isNew ? "متطلب جديد" : "تعديل المتطلب"}</h2></div><button class="btn ghost" data-close type="button">إغلاق</button></div>
+    <form class="edit-form" id="editForm">
+      <label class="field full">عنوان المتطلب <span class="req-label">*</span><input id="eTitle" required value="${esc(r.title || "")}"></label>
+      <label class="field">المشروع <span class="req-label">*</span><select id="eProj" required>${projList().map(p => `<option value="${esc(p.id)}" ${p.id === r.projectId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+      <label class="field">الحالة<select id="eStatus">${opt(Object.fromEntries(STATUSES.map(x => [x.key, x.label])), r.status)}</select></label>
+      <label class="field">مقدم الطلب<input id="eRequester" value="${esc(r.requester || "")}"></label>
+      <label class="field">الجهة المسؤولة<input id="eResp" value="${esc(r.responsible || "")}"></label>
+      <label class="field">تاريخ الطلب<input type="date" id="eReqDate" value="${esc(r.requestDate || "")}"></label>
+      <label class="field">تاريخ الرفع المتوقع<input type="date" id="eTarget" value="${esc(r.targetDate || "")}"></label>
+      <label class="field">الأولوية<select id="ePrio">${opt(PRIORITIES, r.priority)}</select></label>
+      <label class="field">ملاحظة على تغيير الحالة<input id="eStatusNote" placeholder="تُضاف للسجل إذا تغيّرت الحالة"></label>
+      <label class="field full">تفاصيل المتطلب<textarea id="eDesc" rows="6" placeholder="الوصف، قواعد العمل، معايير القبول…">${esc(r.description || "")}</textarea></label>
+      <label class="field full">ملاحظات<textarea id="eNotes" rows="3">${esc(r.notes || "")}</textarea></label>
+      <div class="edit-actions"><button class="btn primary" type="submit">${isNew ? "إضافة المتطلب" : "حفظ التعديلات"}</button><button class="btn" type="button" id="eCancel">إلغاء</button>
+        ${isNew ? "" : (e.confirmDel ? `<button class="btn" type="button" id="eDelYes" style="color:var(--red)">تأكيد الحذف</button>` : `<button class="btn ghost" type="button" id="eDel" style="color:var(--red)">حذف المتطلب</button>`)}</div>
+    </form>`;
+  d.querySelector("[data-close]").onclick = closeDetail;
+  $("eCancel").onclick = () => { if (isNew) closeDetail(); else { state.editing = null; renderDetail(); } };
+  $("eDel")?.addEventListener("click", () => { e.confirmDel = true; renderEditor(); });
+  $("eDelYes")?.addEventListener("click", async () => { try { await state.db.doc("requirements/" + r.id).delete(); closeDetail(); toast("تم حذف المتطلب"); } catch (err) { toast("تعذر الحذف: " + (err.message || err.code || "")); } });
+  $("editForm").onsubmit = async ev => {
+    ev.preventDefault();
+    const title = $("eTitle").value.trim(); if (!title) return;
+    const now = new Date().toISOString(); const status = $("eStatus").value; const note = $("eStatusNote").value.trim();
+    const data = { title, projectId: $("eProj").value, requester: $("eRequester").value.trim(), responsible: $("eResp").value.trim(),
+      requestDate: $("eReqDate").value || todayISO(), targetDate: $("eTarget").value, priority: $("ePrio").value, description: $("eDesc").value.trim(), notes: $("eNotes").value.trim(), updatedAt: now };
+    const btn = ev.target.querySelector("button[type=submit]"); btn.disabled = true;
+    try {
+      if (isNew) {
+        const id = nextReqCode();
+        await writeDoc("requirements/" + id, { ...data, status, history: [{ status, at: now, note: note || "تم استلام المتطلب" }], createdAt: now });
+        state.reqs.set(id, { id, ...data, status, history: [] });
+        toast(`تمت إضافة ${id}`); openDetail(id);
+      } else {
+        const cur = await getData("requirements/" + r.id) || r; const hist = Array.isArray(cur.history) ? cur.history : [];
+        if (status !== cur.status || note) { data.status = status; data.history = [...hist, { status, at: now, note }]; }
+        await updateDoc("requirements/" + r.id, data);
+        toast("تم حفظ التعديلات"); state.editing = null; renderDetail();
+      }
+    } catch (err) { btn.disabled = false; toast("تعذر الحفظ: " + (err.message || err.code || "")); }
+  };
+}
+$("scrim").addEventListener("click", closeDetail);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && state.detail) closeDetail(); });
+function renderDetail() {
+  if (state.editing) { const a = document.activeElement; if (!(a && a.closest && a.closest("#editForm"))) renderEditor(); return; }
+  const r = state.reqs.get(state.detail); const d = $("drawer");
+  if (!r) { d.innerHTML = `<div class="d-top"><h2 style="flex:1">تم حذف هذا المتطلب</h2><button class="btn ghost" data-close type="button">إغلاق</button></div>`; d.querySelector("[data-close]").onclick = closeDetail; return; }
+  const s = statusOf(r.status);
+  const steps = Array.from({ length: STEP_COUNT }, (_, i) => `<i class="${s.step >= 0 && i <= s.step ? "on" : ""}"></i>`).join("");
+  const hist = (Array.isArray(r.history) ? r.history : []).slice().reverse();
+  d.innerHTML = `
+    <div class="d-top"><div style="flex:1;min-width:0"><span class="d-code">${esc(r.id)}</span><h2>${esc(r.title)}</h2></div>
+      <button class="btn" data-edit type="button">تعديل</button><button class="btn ghost" data-close type="button">إغلاق</button></div>
+    <div class="d-proj">المشروع: <button type="button" class="crumb" data-dproj style="display:inline">${esc(projName(r.projectId))}</button></div>
+    ${pill(r.status)} ${prio(r.priority)}
+    <div class="steps" aria-hidden="true">${steps}</div>
+    <div class="steps-label">${s.step >= 0 ? `المرحلة ${s.step + 1} من ${STEP_COUNT}: من وصول المتطلب إلى الرفع على البيئة الحية` : "المتطلب خارج مسار العمل حالياً"}</div>
+    <dl class="fields">
+      <div><dt>الجهة المسؤولة</dt><dd>${esc(r.responsible || "—")}</dd></div>
+      <div><dt>مقدم الطلب</dt><dd>${esc(r.requester || "—")}</dd></div>
+      <div><dt>تاريخ الطلب</dt><dd>${esc(fmtDate(r.requestDate))}</dd></div>
+      <div><dt>تاريخ الرفع المتوقع</dt><dd>${esc(r.targetDate ? fmtDate(r.targetDate) : "—")}</dd></div>
+      <div><dt>في الحالة الحالية منذ</dt><dd>${lastChange(r) ? daysSince(lastChange(r)) + " يوم" : "—"}</dd></div>
+      <div><dt>آخر تحديث</dt><dd>${esc(r.updatedAt ? fmtDateTime(r.updatedAt) : "—")}</dd></div>
+    </dl>
+    <div class="d-sec"><h3>تفاصيل المتطلب</h3><div class="desc">${esc(r.description || "لا يوجد وصف بعد. اضغطي «تعديل» لإضافة التفاصيل.")}</div></div>
+    ${r.notes ? `<div class="d-sec"><h3>ملاحظات</h3><div class="desc">${esc(r.notes)}</div></div>` : ""}
+    <div class="d-sec"><h3>تحديث سريع للحالة</h3>
+      <form class="manual" id="manualForm">
+        <div class="row"><select id="mStatus" aria-label="الحالة الجديدة">${STATUSES.map(x => `<option value="${x.key}" ${x.key === r.status ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select>
+          <input id="mNote" placeholder="ملاحظة (اختياري)" aria-label="ملاحظة"></div>
+        <div class="row"><button class="btn primary" type="submit">حفظ الحالة</button><button class="btn" type="button" data-ask>اسألي المساعد عنه</button></div>
+      </form></div>
+    <div class="d-sec"><h3>سجل الحالات</h3>
+      <ol class="timeline">${hist.length ? hist.map(h => `<li>${pill(h.status)}<div class="when">${esc(fmtDateTime(h.at))}</div>${h.note ? `<div class="note">${esc(h.note)}</div>` : ""}</li>`).join("") : "<li>لا يوجد سجل.</li>"}</ol></div>`;
+  d.querySelector("[data-close]").onclick = closeDetail;
+  d.querySelector("[data-edit]").onclick = () => openEditor("req-edit", { id: r.id });
+  d.querySelector("[data-dproj]").onclick = () => { closeDetail(); if (state.projects.has(r.projectId)) go("project", { id: r.projectId }); };
+  d.querySelector("[data-ask]").onclick = () => { closeDetail(); askAbout(`بخصوص المتطلب ${r.id}: `); };
+  d.querySelector("#manualForm").onsubmit = async ev => {
+    ev.preventDefault();
+    const st = $("mStatus").value, note = $("mNote").value.trim();
+    if (st === r.status && !note) { toast("لم يتغير شيء"); return; }
+    try { await applyStatus(r.id, st, note, null, true); toast("تم تحديث الحالة"); } catch (e) { toast("تعذر الحفظ: " + (e.message || e.code || "")); }
+  };
+}
+
+/* ---------- writes (with undo log) ---------- */
+async function getData(path) { return (await state.db.doc(path).get()).data() ?? null; }
+async function writeDoc(path, data, log) { const before = await getData(path); await state.db.doc(path).set(data); log?.push({ path, before }); }
+async function updateDoc(path, patch, log) { const before = await getData(path); if (!before) throw new Error("not found"); await state.db.doc(path).set({ ...before, ...patch }); log?.push({ path, before }); }
+async function removeDoc(path, log) { const before = await getData(path); await state.db.doc(path).delete(); log?.push({ path, before }); }
+async function undoLog(log) { for (const { path, before } of log.slice().reverse()) { const ref = state.db.doc(path); if (before) await ref.set(before); else await ref.delete(); } }
+async function applyStatus(id, status, note, log, allowSame) {
+  const r = state.reqs.get(id); if (!r) throw new Error("المتطلب غير موجود");
+  if (status === r.status && !allowSame) return;
+  const now = new Date().toISOString();
+  const history = [...(Array.isArray(r.history) ? r.history : []), { status, at: now, note: note || "" }];
+  await updateDoc("requirements/" + id, { status, history, updatedAt: now }, log);
+}
+async function createTask(f, log) {
+  const id = nextTaskCode(); const now = new Date().toISOString();
+  const doc = { title: String(f.title), type: TASK_TYPES[f.type] ? f.type : "other", status: TASK_STATUSES[f.status] ? f.status : "todo",
+    dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(f.dueDate)) ? String(f.dueDate) : "", projectId: state.projects.has(f.projectId) ? f.projectId : "",
+    requirementId: state.reqs.has(f.requirementId) ? f.requirementId : "", notes: String(f.notes || ""),
+    createdDate: /^\d{4}-\d{2}-\d{2}$/.test(String(f.createdDate)) ? String(f.createdDate) : todayISO(), createdAt: now, updatedAt: now, doneAt: "" };
+  await writeDoc("tasks/" + id, doc, log);
+  state.tasks.set(id, { id, ...doc });
+  return id;
+}
+async function clearExamples() {
+  const b = $("confirmClear"); if (b) b.disabled = true;
+  try {
+    for (const p of projList().filter(p => p.example)) {
+      for (const r of reqsOf(p.id)) await state.db.doc("requirements/" + r.id).delete();
+      await state.db.doc("projects/" + p.id).delete();
+    }
+    toast("تم حذف البيانات التجريبية");
+  } catch (err) { toast("تعذر الحذف: " + (err.message || err.code || "")); }
+  state.confirmClear = false; renderPage();
+}
+
+/* ---------- agent tools ---------- */
+function mkTools(log, onAction) {
+  const S = { type: "string" };
+  const statusEnum = { type: "string", enum: STATUSES.map(s => s.key) };
+  return [
+    { name: "add_project", description: "Create a new project. Returns the new project id.",
+      inputSchema: { type: "object", properties: { name: S, description: S, department: { type: "string", description: "Owning department or business unit" } }, required: ["name"] },
+      async execute(i) {
+        const name = String(i.name || "").trim(); if (!name) throw new Error("name is required");
+        const ex = findProject(name); if (ex) throw new Error("A project with this name already exists: " + ex.id);
+        const id = "p_" + rid(); const now = new Date().toISOString();
+        await writeDoc("projects/" + id, { name, description: String(i.description || ""), department: String(i.department || ""), createdAt: now, updatedAt: now }, log);
+        onAction(`أضاف مشروع «${name}»`, null, id); return { ok: true, project_id: id };
+      } },
+    { name: "update_project", description: "Edit a project's name, description or department.",
+      inputSchema: { type: "object", properties: { project_id: S, name: S, description: S, department: S }, required: ["project_id"] },
+      async execute(i) {
+        const p = findProject(i.project_id); if (!p) throw new Error("Project not found");
+        const patch = { updatedAt: new Date().toISOString() };
+        for (const k of ["name", "description", "department"]) if (i[k] != null) patch[k] = String(i[k]);
+        await updateDoc("projects/" + p.id, patch, log);
+        onAction(`عدّل مشروع «${patch.name || p.name}»`, null, p.id); return { ok: true };
+      } },
+    { name: "delete_project", description: "Delete a project. If it still has requirements you must pass delete_requirements=true (they are deleted too) only when the user clearly asked for that.",
+      inputSchema: { type: "object", properties: { project_id: S, delete_requirements: { type: "boolean" } }, required: ["project_id"] },
+      async execute(i) {
+        const p = findProject(i.project_id); if (!p) throw new Error("Project not found");
+        const reqs = reqsOf(p.id);
+        if (reqs.length && i.delete_requirements !== true) throw new Error(`Project has ${reqs.length} requirements. Ask the user whether to delete them too or move them first.`);
+        for (const r of reqs) await removeDoc("requirements/" + r.id, log);
+        await removeDoc("projects/" + p.id, log);
+        onAction(`حذف مشروع «${p.name}»${reqs.length ? ` و${reqs.length} متطلب` : ""}`); return { ok: true, deleted_requirements: reqs.length };
+      } },
+    { name: "add_requirement", description: "Add a requirement to a project. Returns its code (e.g. REQ-012). request_date is YYYY-MM-DD (default today).",
+      inputSchema: { type: "object", properties: {
+        project_id: S, title: { type: "string", description: "Short Arabic title" }, description: { type: "string", description: "Full requirement details" },
+        requester: { type: "string", description: "Person who requested it" }, responsible: { type: "string", description: "Responsible party / team" },
+        request_date: S, target_date: { type: "string", description: "Expected go-live date YYYY-MM-DD, if known" },
+        priority: { type: "string", enum: ["high", "medium", "low"] }, status: statusEnum, note: S,
+      }, required: ["project_id", "title"] },
+      async execute(i) {
+        const p = findProject(i.project_id); if (!p) throw new Error("Project not found; create it first or ask the user");
+        const title = String(i.title || "").trim(); if (!title) throw new Error("title is required");
+        const id = nextReqCode(); const now = new Date().toISOString();
+        const status = ST[i.status] ? String(i.status) : "new";
+        const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v));
+        await writeDoc("requirements/" + id, {
+          projectId: p.id, title, description: String(i.description || ""), requester: String(i.requester || ""), responsible: String(i.responsible || ""),
+          requestDate: isDate(i.request_date) ? String(i.request_date) : todayISO(), targetDate: isDate(i.target_date) ? String(i.target_date) : "",
+          priority: PRIORITIES[i.priority] ? String(i.priority) : "medium", status, notes: "",
+          history: [{ status, at: now, note: String(i.note || "تم استلام المتطلب") }], createdAt: now, updatedAt: now,
+        }, log);
+        state.reqs.set(id, { id, projectId: p.id, title, status, history: [] }); // reserve the code for the next call in the same round
+        onAction(`أضاف ${id} «${title}» إلى مشروع «${p.name}»`, id); return { ok: true, requirement_id: id, project: p.name };
+      } },
+    { name: "update_requirement", description: "Edit a requirement and/or change its status. When status changes, a history entry is added with status_note. Use project_id to move it to another project.",
+      inputSchema: { type: "object", properties: {
+        requirement_id: S, status: statusEnum, status_note: S, title: S, description: S, requester: S, responsible: S,
+        request_date: S, target_date: S, priority: { type: "string", enum: ["high", "medium", "low"] }, notes: S, project_id: S,
+      }, required: ["requirement_id"] },
+      async execute(i) {
+        const r0 = findReq(i.requirement_id); if (!r0) throw new Error("Requirement not found");
+        const r = { ...r0, ...(await getData("requirements/" + r0.id) || {}) };
+        const now = new Date().toISOString(); const patch = { updatedAt: now };
+        const map = { title: "title", description: "description", requester: "requester", responsible: "responsible", notes: "notes", request_date: "requestDate", target_date: "targetDate", priority: "priority" };
+        for (const [k, f] of Object.entries(map)) if (i[k] != null) patch[f] = String(i[k]);
+        if (i.project_id != null) { const p = findProject(i.project_id); if (!p) throw new Error("Target project not found"); patch.projectId = p.id; }
+        const changes = []; const hist = Array.isArray(r.history) ? r.history : [];
+        if (i.status != null && ST[i.status] && i.status !== r.status) {
+          patch.status = String(i.status); patch.history = [...hist, { status: patch.status, at: now, note: String(i.status_note || "") }];
+          changes.push(`الحالة إلى «${ST[patch.status].label}»`);
+        } else if (i.status_note) { patch.history = [...hist, { status: r.status, at: now, note: String(i.status_note) }]; changes.push("أضاف ملاحظة للسجل"); }
+        if (Object.keys(patch).some(k => !["updatedAt", "status", "history"].includes(k))) changes.push("البيانات");
+        await updateDoc("requirements/" + r.id, patch, log);
+        onAction(`حدّث ${r.id}: ${changes.join(" و") || "بدون تغيير"}`, r.id); return { ok: true };
+      } },
+    { name: "add_task", description: "Add a general work task that is not itself a requirement: send an email, arrange/attend a meeting, follow up with someone, write a document, or any side task. Optionally link to a project and/or requirement. due_date YYYY-MM-DD.",
+      inputSchema: { type: "object", properties: { title: { type: "string", description: "Short Arabic task title" }, type: { type: "string", enum: Object.keys(TASK_TYPES) },
+        due_date: { type: "string", description: "Delivery due date YYYY-MM-DD" }, created_date: { type: "string", description: "Task creation date YYYY-MM-DD (default today)" }, project_id: S, requirement_id: S, notes: { type: "string", description: "Task details: email content, recipients, meeting agenda, etc." } }, required: ["title"] },
+      async execute(i) {
+        const title = String(i.title || "").trim(); if (!title) throw new Error("title is required");
+        const p = i.project_id ? findProject(i.project_id) : null; const r = i.requirement_id ? findReq(i.requirement_id) : null;
+        const id = await createTask({ title, type: i.type, dueDate: i.due_date, projectId: p?.id || r?.projectId || "", requirementId: r?.id || "", notes: i.notes, createdDate: i.created_date }, log);
+        onAction(`أضاف مهمة ${id} «${title}»${i.due_date ? ` بموعد ${i.due_date}` : ""}`); return { ok: true, task_id: id };
+      } },
+    { name: "update_task", description: "Edit a task or change its status (todo, doing, done). Use status=done when the user says it is finished.",
+      inputSchema: { type: "object", properties: { task_id: S, status: { type: "string", enum: Object.keys(TASK_STATUSES) }, title: S, type: { type: "string", enum: Object.keys(TASK_TYPES) }, due_date: S, created_date: S, project_id: S, requirement_id: S, notes: { type: "string", description: "Task details" } }, required: ["task_id"] },
+      async execute(i) {
+        const t = findTask(i.task_id); if (!t) throw new Error("Task not found");
+        const patch = { updatedAt: new Date().toISOString() };
+        if (i.title != null) patch.title = String(i.title);
+        if (i.type != null && TASK_TYPES[i.type]) patch.type = String(i.type);
+        if (i.due_date != null) patch.dueDate = String(i.due_date);
+        if (i.notes != null) patch.notes = String(i.notes);
+        if (i.created_date != null && /^\d{4}-\d{2}-\d{2}$/.test(String(i.created_date))) patch.createdDate = String(i.created_date);
+        if (i.project_id != null) { const p = findProject(i.project_id); patch.projectId = p ? p.id : ""; }
+        if (i.requirement_id != null) { const r = findReq(i.requirement_id); patch.requirementId = r ? r.id : ""; }
+        if (i.status != null && TASK_STATUSES[i.status]) { patch.status = String(i.status); patch.doneAt = i.status === "done" ? patch.updatedAt : ""; }
+        await updateDoc("tasks/" + t.id, patch, log);
+        onAction(patch.status === "done" ? `أنجز المهمة «${t.title}»` : `حدّث المهمة «${patch.title || t.title}»`); return { ok: true };
+      } },
+    { name: "delete_task", description: "Delete a task. Only when the user asked to delete it.",
+      inputSchema: { type: "object", properties: { task_id: S }, required: ["task_id"] },
+      async execute(i) { const t = findTask(i.task_id); if (!t) throw new Error("Task not found"); await removeDoc("tasks/" + t.id, log); onAction(`حذف المهمة «${t.title}»`); return { ok: true }; } },
+    { name: "delete_requirement", description: "Delete a requirement permanently. Only when the user asked to delete it.",
+      inputSchema: { type: "object", properties: { requirement_id: S }, required: ["requirement_id"] },
+      async execute(i) {
+        const r = findReq(i.requirement_id); if (!r) throw new Error("Requirement not found");
+        await removeDoc("requirements/" + r.id, log); onAction(`حذف ${r.id} «${r.title}»`); return { ok: true };
+      } },
+  ];
+}
+function snapshotForAgent() {
+  const projects = projList().map(p => ({ id: p.id, name: p.name, department: p.department || undefined, description: p.description || undefined, example: p.example || undefined }));
+  const reqs = reqList().map(r => ({
+    id: r.id, project_id: r.projectId, title: r.title, status: r.status, requester: r.requester || undefined, responsible: r.responsible || undefined,
+    request_date: r.requestDate || undefined, target_date: r.targetDate || undefined, priority: r.priority,
+    description: (r.description || "").slice(0, 500) || undefined, notes: r.notes || undefined,
+    history: (r.history || []).map(h => [String(h.at).slice(0, 16), h.status, h.note || ""]),
+  }));
+  const tl = taskList(); const tasks = [...tl.filter(t => t.status !== "done"), ...tl.filter(t => t.status === "done").slice(-30)].map(t => ({
+    id: t.id, title: t.title, type: t.type, status: t.status, created_date: taskCreated(t) || undefined, due_date: t.dueDate || undefined, project_id: t.projectId || undefined, requirement_id: t.requirementId || undefined, notes: t.notes || undefined, done_at: t.doneAt ? String(t.doneAt).slice(0, 10) : undefined }));
+  return JSON.stringify({ projects, requirements: reqs, tasks });
+}
+function rules() {
+  return `أنت "المساعد"، وكيل ذكي داخل تطبيق يساعد محللة أعمال على متابعة المتطلبات من لحظة وصولها حتى الرفع على البيئة الحية.
+تحدث دائماً بالعربية، بأسلوب مختصر وودود وواضح. تاريخ اليوم: ${todayISO()}.
+
+مهامك:
+- إضافة وتعديل وحذف المشاريع والمتطلبات باستخدام الأدوات المتاحة، وتحديث حالات المتطلبات.
+- الإجابة على أي سؤال عن مشروع أو متطلب أو حالة اعتماداً على البيانات أدناه فقط. لا تخترع معلومات.
+- عندما تُعطى متطلباً جديداً: استخرج العنوان والتفاصيل ومقدم الطلب والجهة المسؤولة والتاريخ والأولوية من النص، ثم حدّد المشروع الأنسب بمقارنة المتطلب مع أسماء المشاريع ووصفها ومتطلباتها الحالية، وأضفه مباشرة واذكر أي مشروع اخترت ولماذا بجملة قصيرة. إذا لم يوجد مشروع مناسب أو كان الاختيار غير واضح بين مشروعين، اسأل قبل الإضافة واقترح إنشاء مشروع جديد عند الحاجة.
+- إذا أُعطيت عدة متطلبات دفعة واحدة، أضفها كلها.
+- إذا نقصت معلومة غير أساسية (مثل الجهة المسؤولة) أضف المتطلب واذكر ما ينقصه. لا تسأل أسئلة كثيرة.
+- "جاهز للسبرينت" (sprint_ready) تعني أن المتطلب مكتمل التحليل ومعتمد وجاهز ليدخل السبرينت القادم. عند السؤال عن الأعمال الجاهزة للسبرينت اعرضها مرتبة بالأولوية ثم الأقدم، واذكر المعتمدة (approved) كمرشحة.
+- الحذف: نفّذه فقط إذا طُلب صراحة. حذف مشروع فيه متطلبات يحتاج تأكيداً صريحاً.
+- عند تغيير الحالة أضف ملاحظة مختصرة في status_note إن ذُكر سبب أو تفصيل.
+- عند الاستعلام اذكر الحالة الحالية ومتى تغيرت وأهم ما في السجل. استخدم القوائم النقطية عند عرض أكثر من متطلب، واذكر رقم المتطلب (مثل REQ-004).
+- إذا طُلب تقرير، اكتبه منظماً بعناوين قصيرة ونقاط، واذكر أن صفحة التقارير تتيح تنزيله بصيغة Excel أو للطباعة.
+- المهام (tasks) شغل عام غير المتطلبات: إرسال إيميل، ترتيب اجتماع، متابعة شخص، توثيق، أو أي شغلة جانبية. إذا طلبت المستخدمة تذكيراً أو ذكرت شيئاً لازم تسويه (مثل «لازم أرسل إيميل لـ...» أو «رتب لي اجتماع مع...»)، أضفه كمهمة بالأداة add_task مع النوع المناسب والموعد إن ذُكر (حوّل «بكرة» و«الأحد الجاي» إلى تاريخ)، واربطه بالمشروع أو المتطلب إذا كان واضحاً. لا تحوّل المهمة إلى متطلب.
+- أنت لا ترسل الإيميلات ولا ترسل دعوات الاجتماعات بنفسك، لكن تقدر تكتب مسودة الإيميل أو جدول أعمال الاجتماع إذا طُلب، وتسجل المهمة للمتابعة.
+- عند السؤال «وش عندي اليوم» أو ما يشبهه، اعرض المهام المتأخرة ومهام اليوم، ثم المتطلبات التي تحتاج متابعة.
+- بعد تنفيذ أي إجراء، أكّد بجملة أو جملتين ما تم.
+
+الحالات المتاحة (المفتاح: الاسم) بترتيب المسار:
+${STATUSES.map(s => `${s.key}: ${s.label}`).join("\n")}
+الأولوية: high عالية، medium متوسطة، low منخفضة.
+السجل history لكل متطلب بصيغة [التاريخ والوقت UTC، الحالة، ملاحظة].
+المشاريع التي فيها example=true بيانات تجريبية.
+${auth.role === "viewer" ? "المستخدم الحالي صلاحيته اطلاع فقط: أجب على الأسئلة فقط، ولا توجد أدوات تعديل. إذا طلب تعديلاً، وضّح أن صلاحيته لا تسمح.\n" : ""}${state.view === "project" && state.projectId ? `المستخدمة تتصفح الآن مشروع: ${projName(state.projectId)} (${state.projectId}).\n` : ""}
+البيانات الحالية (JSON):
+${snapshotForAgent()}`;
+}
+
+/* ---------- chat UI ---------- */
+function md(text) {
+  const lines = esc(text).split("\n"); let html = "", inList = false;
+  for (let line of lines) {
+    line = line.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<b>$1</b>");
+    const m = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
+    if (m) { if (!inList) { html += "<ul>"; inList = true; } html += `<li>${m[1]}</li>`; continue; }
+    if (inList) { html += "</ul>"; inList = false; }
+    if (/^#{1,4}\s+/.test(line)) line = "<b>" + line.replace(/^#{1,4}\s+/, "") + "</b>";
+    if (line.trim()) html += `<p>${line}</p>`;
+  }
+  if (inList) html += "</ul>";
+  return html;
+}
+const CHECK = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`;
+const SUGGESTIONS = [
+  "وش عندي اليوم؟",
+  "ذكّرني أرسل إيميل لفريق التطوير بكرة بخصوص اعتماد REQ-001",
+  "وش الأعمال الجاهزة تدخل السبرينت؟",
+  "عندي متطلب جديد: طلبت سارة من الموارد البشرية إضافة تقرير الإجازات الشهري",
+  "أضف مشروع جديد اسمه بوابة الموردين تابع لإدارة المشتريات",
+  "أعطني تقرير مختصر عن حالة كل المشاريع",
+];
+function renderChat() {
+  const box = $("msgs");
+  if (!chat.length) {
+    box.innerHTML = `<div class="welcome"><h3>أهلاً بك</h3><p>أرسلي لي المتطلب كما وصلك وأنا أحدد مشروعه وأضيفه، أو اسأليني عن حالة أي مشروع أو متطلب، أو اطلبي تحديث الحالة أو الحذف أو تقرير.</p><div class="suggest">${SUGGESTIONS.map(s => `<button type="button" data-suggest="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`;
+    return;
+  }
+  box.innerHTML = chat.map((m, idx) => {
+    if (m.role === "user") return `<div class="msg user">${esc(m.content)}</div>`;
+    const acts = (m.actions || []).length ? `<div class="actions">${m.actions.map(a => `<div class="action ${a.err ? "err" : ""}">${a.err ? "" : CHECK}<span>${esc(a.text)}</span>${a.req ? ` <button type="button" class="btn ghost small" data-open-req="${esc(a.req)}">عرض</button>` : ""}${a.proj ? ` <button type="button" class="btn ghost small" data-open-proj="${esc(a.proj)}">فتح المشروع</button>` : ""}</div>`).join("")}</div>` : "";
+    const body = m.pending && !m.content ? `<span class="thinking">${esc(m.progress || "يفكر")} <span class="dots"><i></i><i></i><i></i></span></span>` : md(m.content || "");
+    const undo = m.log && m.log.length && !m.undone ? `<div class="undo-row"><span>${m.log.length} تغيير</span><button type="button" class="btn small" data-undo="${idx}">تراجع</button></div>` : (m.undone ? `<div class="undo-row">تم التراجع عن التغييرات</div>` : "");
+    const stop = m.pending ? `<div class="undo-row"><button type="button" class="btn small" data-stop>إيقاف</button></div>` : "";
+    return `<div class="msg bot">${acts}${body}${undo}${stop}</div>`;
+  }).join("");
+  scrollChat();
+}
+function scrollChat() { const b = $("msgs"); requestAnimationFrame(() => { b.scrollTop = b.scrollHeight; }); }
+$("msgs").addEventListener("click", async e => {
+  const s = e.target.closest("[data-suggest]"); if (s) { $("input").value = s.dataset.suggest; autoGrow(); $("input").focus(); return; }
+  const o = e.target.closest("[data-open-req]"); if (o) { if (state.reqs.has(o.dataset.openReq)) openDetail(o.dataset.openReq); else toast("المتطلب غير موجود"); return; }
+  const op = e.target.closest("[data-open-proj]"); if (op) { if (state.projects.has(op.dataset.openProj)) go("project", { id: op.dataset.openProj }); else toast("المشروع غير موجود"); return; }
+  if (e.target.closest("[data-stop]")) { state.ctl?.abort(); return; }
+  const u = e.target.closest("[data-undo]");
+  if (u) {
+    const m = chat[+u.dataset.undo]; if (!m || !m.log) return; u.disabled = true;
+    try { await undoLog(m.log); m.undone = true; saveChat(); renderChat(); toast("تم التراجع"); }
+    catch (err) { u.disabled = false; toast("تعذر التراجع: " + (err.message || err.code || "")); }
+  }
+});
+$("newChat").addEventListener("click", () => { if (state.busy) return; chat = []; saveChat(); renderChat(); });
+const input = $("input");
+function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; }
+input.addEventListener("input", autoGrow);
+input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && isWide()) { e.preventDefault(); $("composer").requestSubmit(); } });
+
+const ERR = {
+  not_granted: "لم يُسمح للمساعد بالعمل. اسمحي له من نافذة الإذن ثم أعيدي المحاولة.",
+  rate_limited: "طلبات كثيرة خلال وقت قصير. انتظري قليلاً ثم أعيدي المحاولة.",
+  cancelled: "تم الإيقاف.",
+  sampling_disabled: "المساعد غير متاح لحسابك حالياً.",
+  not_member: "حسابك غير مضاف للتطبيق. اطلبي من المالك إضافتك.",
+  bad_api_key: "مفتاح Anthropic غير صحيح أو غير مضاف في إعدادات Vercel.",
+  api_error: "خدمة المساعد رجعت خطأ. حاولي بعد قليل، وتأكدي من وجود رصيد في حساب Anthropic.",
+  network: "تعذر الاتصال. تحققي من الإنترنت.",
+  prompt_too_large: "البيانات كبيرة جداً لرسالة واحدة. ابدئي محادثة جديدة.",
+};
+/* ---------- assistant transport: one round per call to /api/agent, tools run here ---------- */
+async function callAgent(payload, signal) {
+  const { data: { session } } = await sb.auth.getSession();
+  let r;
+  try {
+    r = await fetch("/api/agent", { method: "POST", signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + (session?.access_token || "") }, body: JSON.stringify(payload) });
+  } catch (e) { throw { code: e?.name === "AbortError" ? "cancelled" : "network" }; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw { code: j.error || "server_error", message: j.message };
+  return j;
+}
+function mergeTurns(turns) {
+  const out = [];
+  for (const t of turns) { const last = out[out.length - 1]; if (last && last.role === t.role && typeof last.content === "string" && typeof t.content === "string") last.content += "\n\n" + t.content; else out.push({ role: t.role, content: t.content }); }
+  while (out.length && out[0].role !== "user") out.shift();
+  return out;
+}
+async function runAgent({ system, messages, tools = [], signal }) {
+  const msgs = mergeTurns(messages);
+  const defs = tools.map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema || { type: "object", properties: {} } }));
+  for (let round = 0; round < 10; round++) {
+    const resp = await callAgent({ system, messages: msgs, tools: defs }, signal);
+    const content = Array.isArray(resp.content) ? resp.content : [];
+    msgs.push({ role: "assistant", content }); // echoed back unchanged on the next round
+    const text = content.filter(b => b.type === "text").map(b => b.text).join("\n").trim();
+    if (resp.stop_reason === "refusal") return { text: text || "اعتذر المساعد عن تنفيذ هذا الطلب. جربي صياغته بشكل مختلف." };
+    const uses = content.filter(b => b.type === "tool_use");
+    if (resp.stop_reason !== "tool_use" || !uses.length) return { text: text || (resp.stop_reason === "max_tokens" ? "الرد طويل جداً وانقطع. اطلبي جزءاً أصغر." : "") };
+    const results = [];
+    for (const u of uses) { // one at a time so new record numbers never collide
+      if (signal?.aborted) throw { code: "cancelled" };
+      const t = tools.find(x => x.name === u.name);
+      try {
+        if (!t) throw new Error("Unknown tool");
+        const out = await t.execute(u.input || {}, { signal });
+        results.push({ type: "tool_result", tool_use_id: u.id, content: typeof out === "string" ? out : JSON.stringify(out ?? { ok: true }) });
+      } catch (e) { results.push({ type: "tool_result", tool_use_id: u.id, content: "Error: " + (e?.message || e?.code || e), is_error: true }); }
+    }
+    msgs.push({ role: "user", content: results });
+  }
+  return { text: "توقف المساعد بعد خطوات كثيرة. جربي تقسيم الطلب." };
+}
+const sample = true;
+$("composer").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text || state.busy) return;
+  if (!state.db) { toast("قاعدة البيانات غير متصلة بعد"); return; }
+  input.value = ""; autoGrow();
+  chat.push({ role: "user", content: text });
+  const bot = { role: "assistant", content: "", actions: [], log: [], pending: true };
+  chat.push(bot); renderChat();
+  state.busy = true; $("send").disabled = true; state.ctl = new AbortController();
+  const tools = (auth.role === "viewer" ? [] : mkTools(bot.log, (t, req, proj) => { bot.actions.push({ text: t, req, proj }); bot.progress = "ينفّذ"; renderChat(); })
+    .map(t => ({ ...t, execute: async (i, ctx) => { try { return await t.execute(i, ctx); } catch (err) { bot.actions.push({ text: "تعذر تنفيذ إجراء: " + (err.message || err.code), err: true }); renderChat(); throw err; } } })));
+  const history = chat.slice(0, -1).filter(m => m.content && m.content.trim()).slice(-14).map(m => ({ role: m.role, content: m.role === "assistant" && m.actions?.length ? `[إجراءات نُفذت: ${m.actions.map(a => a.text).join("؛ ")}]\n${m.content}` : m.content }));
+  while (history.length && history[0].role !== "user") history.shift();
+  try {
+    bot.progress = "يفكر";
+    const { text: answer } = await runAgent({ system: rules(), messages: history, tools, signal: state.ctl.signal });
+    bot.content = answer;
+  } catch (err) {
+    bot.content = (err && err.text) ? err.text + "\n\n" : "";
+    bot.content += ERR[err?.code] || ("حدث خطأ: " + (err?.message || err?.code || "غير معروف"));
+  } finally {
+    bot.pending = false; delete bot.progress; if (!bot.log.length) delete bot.log;
+    state.busy = false; $("send").disabled = false; saveChat(); renderChat();
+  }
+});
+
+/* ---------- boot ---------- */
+const startHash = location.hash.slice(1);
+go(HASHES.includes(startHash) ? startHash : "home");
+renderChat();
+let sb = null, db = null;
+const auth = { email: "", role: "" };
+function makeDb() {
+  const listeners = {};
+  async function reload(c) {
+    const { data, error } = await sb.from("docs").select("id, data").eq("collection", c);
+    if (error) throw error;
+    const snap = { docs: (data || []).map(r => ({ id: r.id, data: () => r.data })) };
+    (listeners[c] || []).forEach(f => f(snap));
+  }
+  sb.channel("docs-changes").on("postgres_changes", { event: "*", schema: "public", table: "docs" }, p => {
+    const c = (p.new && p.new.collection) || (p.old && p.old.collection);
+    (c ? [c] : ["projects", "requirements", "tasks"]).forEach(x => reload(x).catch(() => {}));
+  }).subscribe();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) ["projects", "requirements", "tasks"].forEach(x => reload(x).catch(() => {})); });
+  return {
+    reload,
+    collection: c => ({ onSnapshot(fn, err) { (listeners[c] = listeners[c] || []).push(fn); reload(c).catch(e => err && err(e)); return () => {}; } }),
+    doc: path => {
+      const [c, id] = path.split("/");
+      return {
+        async get() { const { data, error } = await sb.from("docs").select("data").eq("collection", c).eq("id", id).maybeSingle(); if (error) throw error; return { data: () => (data ? data.data : undefined) }; },
+        async set(d) { const { error } = await sb.from("docs").upsert({ collection: c, id, data: d, updated_at: new Date().toISOString() }); if (error) throw new Error(error.code === "42501" ? "صلاحيتك اطلاع فقط" : error.message); reload(c).catch(() => {}); },
+        async delete() { const { error } = await sb.from("docs").delete().eq("collection", c).eq("id", id); if (error) throw new Error(error.message); reload(c).catch(() => {}); },
+      };
+    },
+  };
+}
+function makeDictation() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return null;
+  let rec = null; const h = { p() {}, f() {}, s() {} };
+  return {
+    onPartial(f) { h.p = f; }, onFinal(f) { h.f = f; }, onState(f) { h.s = f; },
+    start() {
+      rec = new SR(); rec.lang = "ar-SA"; rec.interimResults = true; rec.continuous = true;
+      rec.onresult = e => { let interim = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) h.f({ text: r[0].transcript }); else interim += r[0].transcript; } h.p({ text: interim }); };
+      rec.onend = () => h.s({ state: "idle" }); rec.onerror = () => h.s({ state: "idle" });
+      rec.start(); h.s({ state: "listening" }); return Promise.resolve();
+    },
+    stop() { try { rec && rec.stop(); } catch {} return Promise.resolve(); },
+  };
+}
+
+/* ---------- sign-in ---------- */
+let authMode = "in";
+function authUi(mode, msg, isErr) {
+  authMode = mode;
+  const t = { in: ["تسجيل الدخول", "دخول"], up: ["إنشاء حساب", "إنشاء الحساب"], reset: ["استعادة كلمة المرور", "إرسال رابط الاستعادة"], newpass: ["كلمة مرور جديدة", "حفظ كلمة المرور"], denied: ["حسابك غير مضاف بعد", ""] }[mode];
+  $("authTitle").textContent = t[0]; $("authSubmit").textContent = t[1]; $("authSubmit").hidden = mode === "denied";
+  $("authEmail").closest("label").hidden = mode === "newpass" || mode === "denied";
+  $("authPassWrap").hidden = mode === "reset" || mode === "denied";
+  $("authPass").autocomplete = mode === "in" ? "current-password" : "new-password";
+  $("authSwitch").hidden = !(mode === "in" || mode === "up");
+  $("authSwitch").textContent = mode === "up" ? "عندك حساب؟ سجّلي الدخول" : "ما عندك حساب؟ أنشئي حساباً جديداً";
+  $("authForgot").hidden = mode !== "in";
+  $("authLogout").hidden = mode !== "denied";
+  $("authHint").textContent = mode === "denied" ? `البريد ${auth.email} غير مضاف للتطبيق. اطلبي من مالك التطبيق إضافته من صفحة المستخدمين، ثم أعيدي فتح الرابط.` : mode === "up" ? "استخدمي نفس البريد اللي أضافه لك مالك التطبيق." : "متتبّع المتطلبات: من وصول المتطلب إلى البيئة الحية";
+  const m = $("authMsg"); m.textContent = msg || ""; m.classList.toggle("err", !!isErr);
+  $("auth").hidden = false;
+}
+$("authSwitch").onclick = () => authUi(authMode === "up" ? "in" : "up");
+$("authForgot").onclick = () => authUi("reset");
+$("authLogout").onclick = () => sb.auth.signOut();
+$("authForm").onsubmit = async e => {
+  e.preventDefault();
+  const email = $("authEmail").value.trim().toLowerCase(), pass = $("authPass").value;
+  const btn = $("authSubmit"); btn.disabled = true; $("authMsg").textContent = "";
+  try {
+    if (authMode === "in") { const { error } = await sb.auth.signInWithPassword({ email, password: pass }); if (error) throw error; }
+    else if (authMode === "up") {
+      if (pass.length < 6) throw new Error("كلمة المرور لازم تكون 6 أحرف أو أكثر");
+      const { data, error } = await sb.auth.signUp({ email, password: pass, options: { emailRedirectTo: location.origin } }); if (error) throw error;
+      if (!data.session) authUi("in", "أرسلنا رابط تأكيد إلى بريدك. افتحيه ثم سجّلي الدخول.");
+    } else if (authMode === "reset") {
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin }); if (error) throw error;
+      authUi("in", "أرسلنا رابط استعادة كلمة المرور إلى بريدك.");
+    } else if (authMode === "newpass") {
+      const { error } = await sb.auth.updateUser({ password: pass }); if (error) throw error;
+      toast("تم تغيير كلمة المرور"); startApp();
+    }
+  } catch (err) {
+    const m = String(err?.message || err);
+    authUi(authMode, /Invalid login/i.test(m) ? "البريد أو كلمة المرور غير صحيحة" : /not confirmed/i.test(m) ? "أكدي بريدك أولاً من الرابط اللي وصلك" : /already registered/i.test(m) ? "هذا البريد مسجل. سجّلي الدخول." : m, true);
+  } finally { btn.disabled = false; }
+};
+
+let started = false;
+async function startApp() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { authUi("in"); return; }
+  auth.email = session.user.email || "";
+  const { data: role, error } = await sb.rpc("claim_ownership");
+  auth.role = error ? "" : (role || "");
+  if (!auth.role) { authUi("denied"); return; }
+  $("auth").hidden = true;
+  document.body.classList.toggle("readonly", auth.role === "viewer");
+  $("accountBtn").hidden = false;
+  if (auth.role === "owner") loadMembers();
+  if (started) { renderNav(); renderPage(); return; }
+  started = true;
+  db = makeDb(); state.db = db;
+  const dict = makeDictation(); if (dict) setupMic(dict);
+  const timer = setTimeout(() => { if (!state.loaded.p || !state.loaded.r || !state.loaded.t) { state.failed = "التحميل يأخذ وقتاً أطول من المعتاد. تحققي من الاتصال."; renderPage(); } }, 15000);
+  const onErr = e => { clearTimeout(timer); state.failed = "تعذر تحميل البيانات: " + (e?.message || e?.code || ""); renderPage(); };
+  const refresh = () => {
+    if (state.loaded.p && state.loaded.r && state.loaded.t) { clearTimeout(timer); state.failed = ""; }
+    renderNav();
+    const a = document.activeElement;
+    if (!(a && a.closest && a.closest("#pageInner") && /INPUT|SELECT/.test(a.tagName))) renderPage();
+    if (state.detail) renderDetail();
+  };
+  db.collection("projects").onSnapshot(snap => { state.projects = new Map(snap.docs.map(d => [d.id, { id: d.id, ...d.data() }])); state.loaded.p = true; refresh(); }, onErr);
+  db.collection("tasks").onSnapshot(snap => { state.tasks = new Map(snap.docs.map(d => [d.id, { id: d.id, ...d.data() }])); state.loaded.t = true; refresh(); }, onErr);
+  db.collection("requirements").onSnapshot(snap => { state.reqs = new Map(snap.docs.map(d => [d.id, { id: d.id, ...d.data() }])); state.loaded.r = true; refresh(); }, onErr);
+}
+(async () => {
+  try {
+    const cfg = await fetch("/api/config").then(r => r.json());
+    if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) { state.failed = "إعدادات Supabase غير مضافة في Vercel (SUPABASE_URL و SUPABASE_ANON_KEY)."; renderPage(); $("auth").hidden = true; return; }
+    sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  } catch { state.failed = "تعذر تحميل الإعدادات."; renderPage(); $("auth").hidden = true; return; }
+  sb.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") { authUi("newpass", "اكتبي كلمة مرور جديدة."); return; }
+    if (event === "SIGNED_OUT") { location.hash = ""; location.reload(); return; }
+    if (event === "SIGNED_IN") setTimeout(startApp, 0);
+  });
+  startApp();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+})();
+function setupMic(d) {
+  const mic = $("mic"); mic.hidden = false; let base = "";
+  d.onPartial(({ text }) => { input.value = base + text; autoGrow(); });
+  d.onFinal(({ text }) => { base = base + text + " "; input.value = base; autoGrow(); });
+  d.onState(({ state: s }) => { mic.setAttribute("aria-pressed", String(s === "listening")); });
+  mic.addEventListener("click", () => {
+    if (mic.getAttribute("aria-pressed") === "true") { d.stop().catch(() => {}); return; }
+    base = input.value ? input.value + " " : "";
+    d.start().catch(err => { if (err?.code === "not_granted") mic.hidden = true; });
+  });
+}
+})();
+</script>
+
+</body>
+</html>
