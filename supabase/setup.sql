@@ -16,6 +16,11 @@ create table if not exists public.docs (
   primary key (collection, id)
 );
 
+-- Newer Supabase projects do not expose new tables automatically, so grant access here.
+-- Row-level security below still decides which rows each person may read or change.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.docs, public.members to authenticated;
+
 alter table public.members enable row level security;
 alter table public.docs    enable row level security;
 
