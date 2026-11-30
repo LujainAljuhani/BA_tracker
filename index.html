@@ -118,6 +118,27 @@ body[data-view="assistant"] .page { display: none; }
 .page-head .ttl { flex: 1 1 300px; min-width: min(100%, 300px); }
 .page-head > .toolbar { flex: 0 1 auto; }
 @container (max-width: 900px) { .page-head .ttl { flex-basis: 100%; } }
+.status-board { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.status-board > section { padding: 14px 16px; min-width: 0; }
+.status-board > section + section { border-inline-start: 1px solid var(--line); }
+.status-board h4 { margin: 0 0 10px; font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
+.status-board h4 .muted { font-weight: 400; }
+.srow { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 2.5em; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; margin: 0; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; color: var(--ink); text-align: start; cursor: pointer; }
+.srow:hover, .srow:focus-visible { background: var(--surface-2); }
+.srow .lbl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.srow .lbl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow .lbl i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.srow .track { height: 8px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.srow .track i { display: block; height: 100%; border-radius: 6px; min-width: 0; }
+.srow b { text-align: end; font-variant-numeric: tabular-nums; }
+.srow.zero { color: var(--muted); }
+.srow.zero b { font-weight: 400; }
+.sdiv { height: 1px; background: var(--line); margin: 8px 0; }
+@container (max-width: 760px) {
+  .status-board { grid-template-columns: minmax(0, 1fr); }
+  .status-board > section + section { border-inline-start: 0; border-top: 1px solid var(--line); }
+}
+
 .page-head h2 { font-size: 22px; }
 .page-head p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
 .crumb { border: 0; background: none; color: var(--accent-strong); padding: 0; font-size: 13.5px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 4px; }
@@ -661,7 +682,7 @@ function quickAdd(projectId) {
 function pageTasks() {
   const all = taskList(); const d = todayISO();
   const F = {
-    open: ["المفتوحة", t => t.status !== "done"], today: ["اليوم", t => t.status !== "done" && t.dueDate === d],
+    open: ["المفتوحة", t => t.status !== "done"], todo: ["لم تبدأ", t => (t.status || "todo") === "todo"], doing: ["جارية", t => t.status === "doing"], today: ["اليوم", t => t.status !== "done" && t.dueDate === d],
     late: ["المتأخرة", t => dueKind(t) === "late"], done: ["المنجزة", t => t.status === "done"], all: ["الكل", () => true],
   };
   const list = all.filter(F[state.taskFilter][1]);
@@ -698,6 +719,37 @@ async function loadMembers() {
   if (!error) { state.members = data || []; if (state.view === "account") renderPage(); }
 }
 
+function statusRow(attrs, label, color, n, max) {
+  const w = max ? Math.round(n / max * 100) : 0;
+  return `<button type="button" class="srow${n ? "" : " zero"}" ${attrs}><span class="lbl"><i style="background:${color}"></i><span>${esc(label)}</span></span><span class="track"><i style="width:${w}%;background:${color}"></i></span><b>${n}</b></button>`;
+}
+function statusBoard() {
+  const reqs = reqList(), tasks = taskList();
+  const rc = {}; reqs.forEach(r => { rc[r.status] = (rc[r.status] || 0) + 1; });
+  const rmax = Math.max(0, ...Object.values(rc));
+  const tc = { todo: 0, doing: 0, done: 0 }; tasks.forEach(t => { tc[TASK_STATUSES[t.status] ? t.status : "todo"]++; });
+  const late = tasks.filter(t => dueKind(t) === "late").length, today = tasks.filter(t => dueKind(t) === "today").length;
+  const tmax = Math.max(0, tc.todo, tc.doing, tc.done, late, today);
+  const TC = { todo: "#9AA8B6", doing: "#2B93A6", done: "#2F9A63" };
+  const types = {}; tasks.filter(t => t.status !== "done").forEach(t => { const k = TASK_TYPES[t.type] ? t.type : "other"; types[k] = (types[k] || 0) + 1; });
+  return `<div class="card">
+    <div class="card-h"><h3>الحالات بالتفصيل</h3><span class="muted">اضغطي على أي حالة لعرض ما تحتها</span></div>
+    <div class="status-board">
+      <section aria-label="حالات المتطلبات">
+        <h4>المتطلبات <span class="muted">${reqs.length} متطلب</span></h4>
+        ${STATUSES.map(st => statusRow(`data-report-group="${st.key}"`, st.label, st.color, rc[st.key] || 0, rmax)).join("")}
+      </section>
+      <section aria-label="حالات المهام">
+        <h4>المهام <span class="muted">${tasks.length} مهمة</span></h4>
+        ${Object.entries(TASK_STATUSES).map(([k, l]) => statusRow(`data-tgo="${k}"`, l, TC[k], tc[k], tmax)).join("")}
+        <div class="sdiv"></div>
+        ${statusRow('data-tgo="late"', "متأخرة عن موعد التسليم", "#C0504D", late, tmax)}
+        ${statusRow('data-tgo="today"', "موعد تسليمها اليوم", "#E3A94F", today, tmax)}
+        ${Object.keys(types).length ? `<div class="sdiv"></div><div class="legend" style="padding:4px 8px">${Object.entries(TASK_TYPES).filter(([k]) => types[k]).map(([k, l]) => `<span><span class="ttype ${k}">${esc(l)}</span> <b>${types[k]}</b></span>`).join("")}<span class="muted">(المفتوحة حسب النوع)</span></div>` : ""}
+      </section>
+    </div>
+  </div>`;
+}
 function pageHome() {
   const all = reqList();
   const c = g => all.filter(r => inGroup(r, g)).length;
@@ -714,6 +766,7 @@ function pageHome() {
       <button type="button" class="stat t-green" data-report-group="_ready"><b>${c("_ready")}</b><span>جاهزة للرفع</span></button>
       <button type="button" class="stat t-green" data-report-group="_released"><b>${c("_released")}</b><span>مرفوعة على البيئة الحية</span></button>
     </div>
+    ${statusBoard()}
     ${homeTasks()}
     <div class="card">
       <div class="card-h"><h3>حالة المشاريع</h3><span class="muted">${projs.length} مشروع، الأكثر نشاطاً أولاً</span></div>
@@ -858,6 +911,7 @@ function bindPage() {
   document.querySelectorAll("[data-task-open]").forEach(n => { n.onclick = () => openEditor("task-edit", { id: n.dataset.taskOpen }); n.onkeydown = e => { if (e.key === "Enter") n.click(); }; });
   document.querySelectorAll("[data-task-full]").forEach(b => b.onclick = () => openEditor("task-new", { projectId: b.dataset.taskFull, title: $("tTitle")?.value || "", type: $("tType")?.value, dueDate: $("tDue")?.value || "" }));
   document.querySelectorAll("[data-tfilter]").forEach(b => b.onclick = () => { state.taskFilter = b.dataset.tfilter; renderPage(); });
+  document.querySelectorAll("[data-tgo]").forEach(b => b.onclick = () => { state.taskFilter = b.dataset.tgo; go("tasks"); });
   document.querySelectorAll("[data-task-toggle]").forEach(b => b.onclick = async () => {
     const t = state.tasks.get(b.dataset.taskToggle); if (!t) return; b.disabled = true;
     try { await updateDoc("tasks/" + t.id, t.status === "done" ? { status: "todo", doneAt: "" } : { status: "done", doneAt: new Date().toISOString() }); }
