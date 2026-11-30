@@ -766,8 +766,8 @@ function pageHome() {
       <button type="button" class="stat t-green" data-report-group="_ready"><b>${c("_ready")}</b><span>جاهزة للرفع</span></button>
       <button type="button" class="stat t-green" data-report-group="_released"><b>${c("_released")}</b><span>مرفوعة على البيئة الحية</span></button>
     </div>
-    ${statusBoard()}
     ${homeTasks()}
+    ${statusBoard()}
     <div class="card">
       <div class="card-h"><h3>حالة المشاريع</h3><span class="muted">${projs.length} مشروع، الأكثر نشاطاً أولاً</span></div>
       ${projs.length ? projectsTable(projs) : `<div class="empty"><h3>لا توجد مشاريع بعد</h3><p>اطلبي من المساعد: «أضف مشروع بوابة الخدمات الإلكترونية».</p></div>`}
