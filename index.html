@@ -118,6 +118,12 @@ body[data-view="assistant"] .page { display: none; }
 .page-head .ttl { flex: 1 1 300px; min-width: min(100%, 300px); }
 .page-head > .toolbar { flex: 0 1 auto; }
 @container (max-width: 900px) { .page-head .ttl { flex-basis: 100%; } }
+.sec-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; }
+.sec-tag { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2, var(--muted)); font-size: 12px; white-space: nowrap; }
+.sec-edit { display: flex; flex-direction: column; gap: 8px; }
+.sec-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.sec-line .muted { font-size: 12.5px; }
+
 .status-board { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .status-board > section { padding: 14px 16px; min-width: 0; }
 .status-board > section + section { border-inline-start: 1px solid var(--line); }
@@ -242,7 +248,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* report */
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; padding: 14px 16px; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
-.field select, .field input { width: 100%; color: var(--fg); padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
+.field select, .field input, .sec-edit input { width: 100%; color: var(--fg); padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
 .report-actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 14px; }
 .ai-report { padding: 14px 16px; border-top: 1px solid var(--line); line-height: 1.8; }
 .ai-report p { margin: 0 0 8px; } .ai-report ul { margin: 4px 0 8px; padding-inline-start: 20px; }
@@ -491,7 +497,7 @@ const inGroup = (r, g) => {
 /* ---------- state ---------- */
 const state = {
   db: null, projects: new Map(), reqs: new Map(), tasks: new Map(), loaded: { p: false, r: false, t: false }, failed: "", taskFilter: "open", confirmTask: null,
-  view: "home", projectId: null, projFilter: { q: "", status: "" }, projListQ: "", railQ: "",
+  view: "home", projectId: null, projFilter: { q: "", status: "", section: "" }, projListQ: "", railQ: "",
   report: { project: "", group: "", from: "", to: "" }, aiReport: "", aiBusy: false,
   detail: null, editing: null, busy: false, ctl: null, confirmClear: false,
 };
@@ -524,6 +530,18 @@ function findProject(k) {
   if (state.projects.has(k)) return state.projects.get(k);
   const low = k.toLowerCase();
   return projList().find(p => String(p.name || "").trim().toLowerCase() === low) || null;
+}
+const sectionsOf = pid => { const p = state.projects.get(pid); return Array.isArray(p?.sections) ? p.sections.filter(x => x && x.id && x.name) : []; };
+const sectionName = (pid, sid) => (sectionsOf(pid).find(x => x.id === sid) || {}).name || "";
+function findSection(pid, k) {
+  k = String(k ?? "").trim(); if (!k) return null;
+  const list = sectionsOf(pid); const low = k.toLowerCase();
+  return list.find(x => x.id === k) || list.find(x => x.name.trim().toLowerCase() === low) || null;
+}
+const inSection = (item, f) => !f || (f === "_none" ? !sectionName(item.projectId, item.sectionId) : item.sectionId === f);
+function sectionOptions(pid, cur) {
+  const list = sectionsOf(pid);
+  return `<option value="">بدون قسم</option>${list.map(x => `<option value="${esc(x.id)}" ${x.id === cur ? "selected" : ""}>${esc(x.name)}</option>`).join("")}`;
 }
 function findReq(id) {
   const k = String(id || "").trim().toUpperCase();
@@ -570,7 +588,7 @@ const HASHES = ["home", "projects", "tasks", "sprint", "reports", "assistant", "
 
 function go(view, opts = {}) {
   if (view === "assistant" && isWide()) { setChat(true); $("input").focus(); return; }
-  if (view === "project") { state.projectId = opts.id; state.projFilter = { q: "", status: opts.status || "" }; }
+  if (view === "project") { state.projectId = opts.id; state.projFilter = { q: "", status: opts.status || "", section: opts.section || "" }; }
   if (opts.report) { Object.assign(state.report, opts.report); state.aiReport = ""; }
   state.view = view;
   document.body.dataset.view = view;
@@ -610,16 +628,16 @@ document.addEventListener("click", e => {
 });
 
 /* ---------- shared renderers ---------- */
-function reqTable(list, { showProject = false, quick = false } = {}) {
+function reqTable(list, { showProject = false, quick = false, showSection = false } = {}) {
   if (!list.length) return `<div class="empty"><p>لا توجد متطلبات هنا.</p></div>`;
-  const head = `<tr><th>الرقم</th><th>المتطلب</th>${showProject ? "<th>المشروع</th>" : ""}<th>الحالة</th><th>الأولوية</th><th>مقدم الطلب</th><th>الجهة المسؤولة</th><th>تاريخ الطلب</th>${quick ? "<th></th>" : ""}</tr>`;
+  const head = `<tr><th>الرقم</th><th>المتطلب</th>${showProject ? "<th>المشروع</th>" : ""}${showSection ? "<th>القسم</th>" : ""}<th>الحالة</th><th>الأولوية</th><th>مقدم الطلب</th><th>الجهة المسؤولة</th><th>تاريخ الطلب</th>${quick ? "<th></th>" : ""}</tr>`;
   const qbtn = r => `<button type="button" class="btn small" data-quick="${esc(r.id)}">بدء التطوير</button>`;
   const body = list.map(r => `<tr data-req="${esc(r.id)}">
-      <td class="code">${esc(r.id)}</td><td class="ttl">${esc(r.title)}</td>${showProject ? `<td>${esc(projName(r.projectId))}</td>` : ""}
+      <td class="code">${esc(r.id)}</td><td class="ttl">${esc(r.title)}</td>${showProject ? `<td>${esc(projName(r.projectId))}</td>` : ""}${showSection ? `<td>${sectionName(r.projectId, r.sectionId) ? `<span class="sec-tag">${esc(sectionName(r.projectId, r.sectionId))}</span>` : '<span class="muted">—</span>'}</td>` : ""}
       <td>${pill(r.status)}</td><td>${prio(r.priority)}</td><td>${esc(r.requester || "—")}</td><td>${esc(r.responsible || "—")}</td>
       <td class="nowrap">${esc(fmtDate(r.requestDate))}</td>${quick ? `<td>${qbtn(r)}</td>` : ""}</tr>`).join("");
   const rows = list.map(r => `<div class="row-item" role="button" tabindex="0" data-req="${esc(r.id)}"><span class="t">${esc(r.title)}</span>${pill(r.status)}
-      <span class="s"><span class="code">${esc(r.id)}</span>${showProject ? `<span>${esc(projName(r.projectId))}</span>` : ""}${prio(r.priority)}${r.requester ? `<span>الطالب: ${esc(r.requester)}</span>` : ""}${r.responsible ? `<span>المسؤول: ${esc(r.responsible)}</span>` : ""}<span>${esc(fmtDate(r.requestDate))}</span>${quick ? qbtn(r) : ""}</span></div>`).join("");
+      <span class="s"><span class="code">${esc(r.id)}</span>${showProject ? `<span>${esc(projName(r.projectId))}</span>` : ""}${showSection && sectionName(r.projectId, r.sectionId) ? `<span class="sec-tag">${esc(sectionName(r.projectId, r.sectionId))}</span>` : ""}${prio(r.priority)}${r.requester ? `<span>الطالب: ${esc(r.requester)}</span>` : ""}${r.responsible ? `<span>المسؤول: ${esc(r.responsible)}</span>` : ""}<span>${esc(fmtDate(r.requestDate))}</span>${quick ? qbtn(r) : ""}</span></div>`).join("");
   return `<div class="tbl-wrap adaptive"><table class="tbl"><thead>${head}</thead><tbody>${body}</tbody></table></div><div class="rows">${rows}</div>`;
 }
 function exampleBar() {
@@ -658,12 +676,13 @@ function taskRow(t, { showProject = true } = {}) {
   const due = t.dueDate ? `<span class="${dk}">التسليم: ${dk === "late" ? "متأخرة · " : dk === "today" ? "اليوم · " : ""}${esc(fmtDate(t.dueDate))}</span>` : "";
   const created = `<span>أُنشئت: ${esc(fmtDate(taskCreated(t)))}</span>`;
   const proj = showProject && t.projectId && state.projects.has(t.projectId) ? `<button type="button" class="lnk" data-proj="${esc(t.projectId)}">${esc(projName(t.projectId))}</button>` : "";
+  const sec = sectionName(t.projectId, t.sectionId) ? `<span class="sec-tag">${esc(sectionName(t.projectId, t.sectionId))}</span>` : "";
   const req = t.requirementId && state.reqs.has(t.requirementId) ? `<button type="button" class="lnk" data-req="${esc(t.requirementId)}" dir="ltr">${esc(t.requirementId)}</button>` : "";
   const del = state.confirmTask === t.id
     ? `<button type="button" class="btn small primary" data-task-del-yes="${esc(t.id)}">تأكيد الحذف</button><button type="button" class="btn small" data-task-del-no>إلغاء</button>`
     : `<button type="button" class="btn ghost small" data-task-del="${esc(t.id)}" aria-label="حذف المهمة">حذف</button>`;
   return `<div class="task ${done ? "done" : ""}"><button type="button" class="chk" data-task-toggle="${esc(t.id)}" aria-label="${done ? "إرجاع المهمة" : "تم إنجاز المهمة"}" aria-pressed="${done}">${CHECK}</button>
-    <div class="tb" data-task-open="${esc(t.id)}" role="button" tabindex="0"><div class="t">${esc(t.title)}</div>${t.notes ? `<div class="det">${esc(t.notes)}</div>` : ""}<div class="s"><span class="ttype ${esc(t.type || "other")}">${esc(TASK_TYPES[t.type] || "مهمة")}</span>${t.status === "doing" ? "<span>جارية</span>" : ""}${created}${due}${proj}${req}</div></div>
+    <div class="tb" data-task-open="${esc(t.id)}" role="button" tabindex="0"><div class="t">${esc(t.title)}</div>${t.notes ? `<div class="det">${esc(t.notes)}</div>` : ""}<div class="s"><span class="ttype ${esc(t.type || "other")}">${esc(TASK_TYPES[t.type] || "مهمة")}</span>${t.status === "doing" ? "<span>جارية</span>" : ""}${created}${due}${proj}${sec}${req}</div></div>
     <div style="display:flex;gap:6px;flex:none">${del}</div></div>`;
 }
 function taskGroups(list, opts) {
@@ -672,12 +691,14 @@ function taskGroups(list, opts) {
   const names = { late: "متأخرة", today: "اليوم", soon: "قادمة", none: "بدون موعد", done: "منجزة" };
   return Object.entries(g).filter(([, l]) => l.length).map(([k, l]) => `<div class="task-group">${names[k]} (${l.length})</div>${l.map(t => taskRow(t, opts)).join("")}`).join("");
 }
-function quickAdd(projectId) {
+function quickAdd(projectId, sectionId = "") {
+  const secs = projectId ? sectionsOf(projectId) : [];
   return `<form class="quick-add" id="taskForm">
     <label class="field qa-title">المهمة<input id="tTitle" required placeholder="مثال: إرسال إيميل لفريق التطوير بخصوص الاعتماد" autocomplete="off"></label>
     <label class="field">النوع<select id="tType">${Object.entries(TASK_TYPES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
     <label class="field">موعد التسليم<input type="date" id="tDue"></label>
     <label class="field">المشروع<select id="tProj"><option value="">بدون مشروع</option>${projList().map(p => `<option value="${esc(p.id)}" ${p.id === projectId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+    ${secs.length ? `<label class="field">القسم<select id="tSec">${sectionOptions(projectId, sectionId)}</select></label>` : ""}
     <div style="display:flex;gap:6px"><button class="btn primary" type="submit">إضافة</button><button class="btn" type="button" data-task-full="${esc(projectId || "")}" title="إضافة مع التفاصيل وتاريخ الإنشاء">بالتفاصيل</button></div></form>`;
 }
 function pageTasks() {
@@ -725,7 +746,7 @@ function statusRow(attrs, label, color, n, max) {
   const tag = attrs ? "button" : "div";
   return `<${tag} ${attrs ? 'type="button"' : ""} class="srow${n ? "" : " zero"}${attrs ? "" : " static"}" ${attrs}><span class="lbl"><i style="background:${color}"></i><span>${esc(label)}</span></span><span class="track"><i style="width:${w}%;background:${color}"></i></span><b>${n}</b></${tag}>`;
 }
-function statusBoard(reqs, tasks) {
+function statusBoard(reqs, tasks, scope = "") {
   const rc = {}; reqs.forEach(r => { rc[r.status] = (rc[r.status] || 0) + 1; });
   const rmax = Math.max(0, ...Object.values(rc));
   const tc = { todo: 0, doing: 0, done: 0 }; tasks.forEach(t => { tc[TASK_STATUSES[t.status] ? t.status : "todo"]++; });
@@ -734,7 +755,7 @@ function statusBoard(reqs, tasks) {
   const TC = { todo: "#9AA8B6", doing: "#2B93A6", done: "#2F9A63" };
   const types = {}; tasks.filter(t => t.status !== "done").forEach(t => { const k = TASK_TYPES[t.type] ? t.type : "other"; types[k] = (types[k] || 0) + 1; });
   return `<div class="card">
-    <div class="card-h"><h3>الحالات بالتفصيل</h3><span class="muted">اضغطي على حالة المتطلب لعرض متطلباتها</span></div>
+    <div class="card-h"><h3>الحالات بالتفصيل${scope ? " · " + esc(scope) : ""}</h3><span class="muted">اضغطي على حالة المتطلب لعرض متطلباتها</span></div>
     <div class="status-board">
       <section aria-label="حالات المتطلبات">
         <h4>المتطلبات <span class="muted">${reqs.length} متطلب</span></h4>
@@ -791,37 +812,52 @@ const searchIcon = () => `<svg width="16" height="16" viewBox="0 0 24 24" fill="
 
 function pageProject() {
   const p = state.projects.get(state.projectId);
-  const s = projStats(p.id);
   const f = state.projFilter;
-  const list = s.all.filter(r => (!f.status || r.status === f.status) && (!f.q || [r.id, r.title, r.requester, r.responsible, r.description].join(" ").toLowerCase().includes(f.q.toLowerCase())));
-  const counts = {}; s.all.forEach(r => { counts[r.status] = (counts[r.status] || 0) + 1; });
+  const secs = sectionsOf(p.id);
+  if (f.section && f.section !== "_none" && !secs.some(x => x.id === f.section)) f.section = "";
+  const allReqs = reqsOf(p.id), allTasks = taskList().filter(t => t.projectId === p.id);
+  const reqs = allReqs.filter(r => inSection(r, f.section)), tasks = allTasks.filter(t => inSection(t, f.section));
+  const c = k => reqs.filter(r => inGroup(r, k)).length;
+  const s = { total: reqs.length, active: c("_active"), sprint: c("_sprint"), waiting: c("_waiting"), released: c("_released") };
+  const list = reqs.filter(r => (!f.status || r.status === f.status) && (!f.q || [r.id, r.title, r.requester, r.responsible, r.description].join(" ").toLowerCase().includes(f.q.toLowerCase())));
+  const counts = {}; reqs.forEach(r => { counts[r.status] = (counts[r.status] || 0) + 1; });
   const chips = [["", "الكل", s.total], ...STATUSES.filter(x => counts[x.key]).map(x => [x.key, x.label, counts[x.key]])];
   const pct = s.total ? Math.round(s.released / s.total * 100) : 0;
+  const nIn = sid => allReqs.filter(r => inSection(r, sid)).length + allTasks.filter(t => inSection(t, sid)).length;
+  const curSec = f.section === "_none" ? "بدون قسم" : sectionName(p.id, f.section);
+  const secBar = `<div class="card"><div class="card-h"><h3>الأقسام</h3><span class="muted">${secs.length ? "اختاري قسماً لعرض متطلباته ومهامه وحالاته" : "قسّمي متطلبات ومهام المشروع على أقسام"}</span>${auth.role === "viewer" ? "" : `<button type="button" class="btn small" id="secManage">${secs.length ? "إدارة الأقسام" : "+ إضافة أقسام"}</button>`}</div>
+    ${secs.length ? `<div class="sec-bar chips">
+      <button type="button" class="chip" data-psec="" aria-pressed="${!f.section}">كل الأقسام <span class="n">${allReqs.length + allTasks.length}</span></button>
+      ${secs.map(x => `<button type="button" class="chip" data-psec="${esc(x.id)}" aria-pressed="${f.section === x.id}">${esc(x.name)} <span class="n">${nIn(x.id)}</span></button>`).join("")}
+      ${nIn("_none") ? `<button type="button" class="chip" data-psec="_none" aria-pressed="${f.section === "_none"}">بدون قسم <span class="n">${nIn("_none")}</span></button>` : ""}
+    </div>` : ""}</div>`;
+  const scope = curSec ? ` · ${esc(curSec)}` : "";
   return `<div class="page-head"><div class="ttl">
       <button type="button" class="crumb" data-nav="projects">‹ كل المشاريع</button>
       <h2>${esc(p.name)} ${p.example ? '<span class="tag">تجريبي</span>' : ""}</h2>
       <p>${esc([p.department, p.description].filter(Boolean).join(" · ") || "بدون وصف")}</p></div>
       <div class="toolbar"><button type="button" class="btn primary" id="projAddReq">+ متطلب جديد</button><button type="button" class="btn" id="projEdit">تعديل المشروع</button><button type="button" class="btn" id="projReport">${icon("reports")} تقرير المشروع</button><button type="button" class="btn" id="projAsk">${icon("assistant")} اسألي عن المشروع</button></div>
     </div>
+    ${secBar}
     <div class="stats">
-      <div class="stat"><b>${s.total}</b><span>المتطلبات</span></div>
+      <div class="stat"><b>${s.total}</b><span>المتطلبات${scope}</span></div>
       <div class="stat t-violet"><b>${s.active}</b><span>غير منتهية</span></div>
       <div class="stat t-accent"><b>${s.sprint}</b><span>جاهزة للسبرينت</span></div>
       <div class="stat t-amber"><b>${s.waiting}</b><span>بانتظار أو معلّقة</span></div>
       <div class="stat t-green"><b>${pct}%</b><span>مرفوع (${s.released} من ${s.total})</span></div>
     </div>
-    ${statusBoard(s.all, taskList().filter(t => t.projectId === p.id))}
+    ${statusBoard(reqs, tasks, curSec)}
     <div class="card" id="projReqs">
-      <div class="card-h"><h3>متطلبات المشروع</h3><span class="muted">${list.length} من ${s.total} · اضغطي على المتطلب لعرض تفاصيله</span></div>
+      <div class="card-h"><h3>متطلبات ${curSec ? "قسم " + esc(curSec) : "المشروع"}</h3><span class="muted">${list.length} من ${s.total} · اضغطي على المتطلب لعرض تفاصيله</span></div>
       <div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)">
         <label class="search">${searchIcon()}<input id="projQ" type="search" placeholder="ابحث داخل المشروع" aria-label="ابحث داخل المشروع" value="${esc(f.q)}"></label>
         <div class="chips">${chips.map(([k, l, n]) => `<button type="button" class="chip" data-pstatus="${k}" aria-pressed="${f.status === k}">${esc(l)} <span class="n">${n}</span></button>`).join("")}</div>
       </div>
-      ${reqTable(list)}
+      ${reqTable(list, { showSection: secs.length > 0 && !f.section })}
     </div>
-    <div class="card"><div class="card-h"><h3>مهام المشروع</h3><span class="muted">${taskList().filter(t => t.projectId === p.id && t.status !== "done").length} مفتوحة</span></div>
-      ${quickAdd(p.id)}
-      ${taskGroups(taskList().filter(t => t.projectId === p.id), { showProject: false }) || ""}
+    <div class="card"><div class="card-h"><h3>مهام ${curSec ? "قسم " + esc(curSec) : "المشروع"}</h3><span class="muted">${tasks.filter(t => t.status !== "done").length} مفتوحة</span></div>
+      ${quickAdd(p.id, f.section === "_none" ? "" : f.section)}
+      ${taskGroups(tasks, { showProject: false }) || ""}
     </div>`;
 }
 
@@ -883,7 +919,9 @@ function bindPage() {
   keepFocus("projQ", v => { state.projFilter.q = v.trim(); });
   document.querySelectorAll("[data-pstatus]").forEach(b => b.onclick = () => { state.projFilter.status = state.projFilter.status === b.dataset.pstatus ? "" : b.dataset.pstatus; const jump = b.classList.contains("srow"); renderPage(); if (jump) { const el = document.getElementById("projReqs"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); } });
   document.querySelectorAll("[data-report-group]").forEach(b => b.onclick = () => go("reports", { report: { project: "", group: b.dataset.reportGroup, from: "", to: "" } }));
-  on("projAddReq", "click", () => openEditor("req-new", { projectId: state.projectId }));
+  on("projAddReq", "click", () => openEditor("req-new", { projectId: state.projectId, sectionId: state.projFilter.section === "_none" ? "" : state.projFilter.section }));
+  on("secManage", "click", () => openEditor("sections", { id: state.projectId }));
+  document.querySelectorAll("[data-psec]").forEach(b => b.onclick = () => { state.projFilter.section = b.dataset.psec; state.projFilter.status = ""; renderPage(); });
   on("projEdit", "click", () => openEditor("proj-edit", { id: state.projectId }));
   on("newReq", "click", () => openEditor("req-new", {}));
   on("newProj", "click", () => openEditor("proj-new"));
@@ -902,11 +940,11 @@ function bindPage() {
   on("taskForm", "submit", async e => {
     e.preventDefault(); const title = $("tTitle").value.trim(); if (!title) return;
     const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
-    try { await createTask({ title, type: $("tType").value, dueDate: $("tDue").value, projectId: $("tProj").value }); toast("تمت إضافة المهمة"); }
+    try { await createTask({ title, type: $("tType").value, dueDate: $("tDue").value, projectId: $("tProj").value, sectionId: $("tProj").value === state.projectId ? ($("tSec")?.value || "") : "" }); toast("تمت إضافة المهمة"); }
     catch (err) { btn.disabled = false; toast("تعذر الحفظ: " + (err.message || err.code || "")); }
   });
   document.querySelectorAll("[data-task-open]").forEach(n => { n.onclick = () => openEditor("task-edit", { id: n.dataset.taskOpen }); n.onkeydown = e => { if (e.key === "Enter") n.click(); }; });
-  document.querySelectorAll("[data-task-full]").forEach(b => b.onclick = () => openEditor("task-new", { projectId: b.dataset.taskFull, title: $("tTitle")?.value || "", type: $("tType")?.value, dueDate: $("tDue")?.value || "" }));
+  document.querySelectorAll("[data-task-full]").forEach(b => b.onclick = () => openEditor("task-new", { projectId: b.dataset.taskFull, sectionId: $("tSec")?.value || "", title: $("tTitle")?.value || "", type: $("tType")?.value, dueDate: $("tDue")?.value || "" }));
   document.querySelectorAll("[data-tfilter]").forEach(b => b.onclick = () => { state.taskFilter = b.dataset.tfilter; renderPage(); });
   document.querySelectorAll("[data-tgo]").forEach(b => b.onclick = () => { state.taskFilter = b.dataset.tgo; go("tasks"); });
   document.querySelectorAll("[data-task-toggle]").forEach(b => b.onclick = async () => {
@@ -1051,9 +1089,38 @@ function renderEditor() {
     };
     return;
   }
+  if (e.mode === "sections") {
+    const p = state.projects.get(e.id); if (!p) { closeDetail(); return; }
+    const secs = sectionsOf(p.id);
+    const used = sid => reqsOf(p.id).filter(r => r.sectionId === sid).length + taskList().filter(t => t.projectId === p.id && t.sectionId === sid).length;
+    d.innerHTML = `<div class="d-top"><div style="flex:1;min-width:0"><span class="d-code">${esc(p.name)}</span><h2>أقسام المشروع</h2></div><button class="btn ghost" data-close type="button">إغلاق</button></div>
+      <p class="muted" style="margin:0 0 12px">مثل: الواجهة، التكاملات، التقارير. بعدها اختاري القسم لكل متطلب أو مهمة.</p>
+      <div id="editForm"><form class="edit-form" id="secAdd" style="margin-bottom:14px"><label class="field full">قسم جديد<div class="sec-line"><input id="secName" placeholder="اسم القسم" autocomplete="off" required><button class="btn primary" type="submit">إضافة</button></div></label></form>
+      <div class="sec-edit">${secs.length ? secs.map(x => `<div class="sec-line" style="grid-template-columns:minmax(0,1fr) auto auto">
+          <input data-sec-name="${esc(x.id)}" value="${esc(x.name)}" aria-label="اسم القسم">
+          <span class="muted">${used(x.id)} عنصر</span>
+          ${e.confirmSec === x.id ? `<button class="btn small" type="button" data-sec-del-yes="${esc(x.id)}" style="color:var(--red)">تأكيد الحذف</button>` : `<button class="btn ghost small" type="button" data-sec-del="${esc(x.id)}" style="color:var(--red)">حذف</button>`}
+        </div>`).join("") : `<p class="muted">لا توجد أقسام بعد.</p>`}</div>
+      ${secs.length ? `<p class="muted" style="font-size:12.5px;margin-top:12px">لتغيير الاسم عدّليه واضغطي خارج الخانة. حذف القسم لا يحذف متطلباته ومهامه، تصير «بدون قسم».</p>` : ""}</div>`;
+    d.querySelectorAll("[data-close]").forEach(b => b.onclick = closeDetail);
+    const save = async (list, msg) => { try { await updateDoc("projects/" + p.id, { sections: list, updatedAt: new Date().toISOString() }); state.projects.set(p.id, { ...p, sections: list }); if (msg) toast(msg); renderEditor(); renderPage(); } catch (err) { toast("تعذر الحفظ: " + (err.message || err.code || "")); } };
+    $("secAdd").onsubmit = ev => { ev.preventDefault(); const name = $("secName").value.trim(); if (!name) return; if (findSection(p.id, name)) { toast("يوجد قسم بنفس الاسم"); return; } save([...secs, { id: "s_" + rid(), name }], "تمت إضافة القسم").then(() => $("secName")?.focus()); };
+    d.querySelectorAll("[data-sec-name]").forEach(inp => inp.onchange = () => { const name = inp.value.trim(); const id = inp.dataset.secName; if (!name) { inp.value = sectionName(p.id, id); return; } const dup = findSection(p.id, name); if (dup && dup.id !== id) { toast("يوجد قسم بنفس الاسم"); inp.value = sectionName(p.id, id); return; } save(secs.map(x => x.id === id ? { ...x, name } : x), "تم تغيير الاسم"); });
+    d.querySelectorAll("[data-sec-del]").forEach(b => b.onclick = () => { e.confirmSec = b.dataset.secDel; renderEditor(); });
+    d.querySelectorAll("[data-sec-del-yes]").forEach(b => b.onclick = async () => {
+      const id = b.dataset.secDelYes; e.confirmSec = null;
+      try {
+        for (const r of reqsOf(p.id).filter(r => r.sectionId === id)) await updateDoc("requirements/" + r.id, { sectionId: "" });
+        for (const t of taskList().filter(t => t.projectId === p.id && t.sectionId === id)) await updateDoc("tasks/" + t.id, { sectionId: "" });
+      } catch (err) { toast("تعذر الحذف: " + (err.message || err.code || "")); return; }
+      if (state.projFilter.section === id) state.projFilter.section = "";
+      save(secs.filter(x => x.id !== id), "تم حذف القسم");
+    });
+    return;
+  }
   if (e.mode === "task-new" || e.mode === "task-edit") {
     const isNewT = e.mode === "task-new";
-    const t = isNewT ? { title: e.title || "", type: e.type || "email", status: "todo", dueDate: e.dueDate || "", projectId: e.projectId || "", requirementId: "", notes: "", createdDate: todayISO() } : state.tasks.get(e.id);
+    const t = isNewT ? { title: e.title || "", type: e.type || "email", status: "todo", dueDate: e.dueDate || "", projectId: e.projectId || "", sectionId: e.sectionId || "", requirementId: "", notes: "", createdDate: todayISO() } : state.tasks.get(e.id);
     if (!t) { closeDetail(); return; }
     const reqOpts = reqList().filter(r => !DONE.includes(r.status) || r.id === t.requirementId);
     d.innerHTML = `<div class="d-top"><div style="flex:1;min-width:0">${isNewT ? "" : `<span class="d-code">${esc(t.id)}</span>`}<h2>${isNewT ? "مهمة جديدة" : "تفاصيل المهمة"}</h2></div><button class="btn ghost" data-close type="button">إغلاق</button></div>
@@ -1064,6 +1131,7 @@ function renderEditor() {
         <label class="field">تاريخ الإنشاء<input type="date" id="kCreated" value="${esc(taskCreated(t))}"></label>
         <label class="field">موعد التسليم<input type="date" id="kDue" value="${esc(t.dueDate || "")}"></label>
         <label class="field">المشروع<select id="kProj"><option value="">بدون مشروع</option>${projList().map(p => `<option value="${esc(p.id)}" ${p.id === t.projectId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+        <label class="field" id="kSecWrap" ${t.projectId && sectionsOf(t.projectId).length ? "" : "hidden"}>القسم<select id="kSec">${sectionOptions(t.projectId, t.sectionId)}</select></label>
         <label class="field">المتطلب المرتبط<select id="kReq"><option value="">بدون متطلب</option>${reqOpts.map(r => `<option value="${esc(r.id)}" ${r.id === t.requirementId ? "selected" : ""}>${esc(r.id + " · " + r.title)}</option>`).join("")}</select></label>
         <label class="field full">التفاصيل<textarea id="kNotes" rows="6" placeholder="مثال: محتوى الإيميل، المستلمين، نقاط الاجتماع، المطلوب بالضبط…">${esc(t.notes || "")}</textarea></label>
         ${!isNewT && t.doneAt ? `<div class="field full">أُنجزت في ${esc(fmtDateTime(t.doneAt))}</div>` : ""}
@@ -1073,10 +1141,12 @@ function renderEditor() {
     d.querySelectorAll("[data-close]").forEach(b => b.onclick = closeDetail);
     $("eDel")?.addEventListener("click", () => { e.confirmDel = true; renderEditor(); });
     $("eDelYes")?.addEventListener("click", async () => { try { await state.db.doc("tasks/" + t.id).delete(); closeDetail(); toast("تم حذف المهمة"); } catch (err) { toast("تعذر الحذف: " + (err.message || err.code || "")); } });
-    $("kReq").onchange = ev => { const r = state.reqs.get(ev.target.value); if (r && !$("kProj").value) $("kProj").value = r.projectId; };
+    const syncKSec = () => { const pid = $("kProj").value; const cur = $("kSec").value; $("kSec").innerHTML = sectionOptions(pid, cur); $("kSecWrap").hidden = !(pid && sectionsOf(pid).length); };
+    $("kProj").onchange = syncKSec;
+    $("kReq").onchange = ev => { const r = state.reqs.get(ev.target.value); if (r && !$("kProj").value) { $("kProj").value = r.projectId; syncKSec(); if (r.sectionId) $("kSec").value = r.sectionId; } };
     $("editForm").onsubmit = async ev => {
       ev.preventDefault(); const title = $("kTitle").value.trim(); if (!title) return;
-      const f = { title, type: $("kType").value, status: $("kStatus").value, createdDate: $("kCreated").value || todayISO(), dueDate: $("kDue").value, projectId: $("kProj").value, requirementId: $("kReq").value, notes: $("kNotes").value.trim() };
+      const f = { title, type: $("kType").value, status: $("kStatus").value, createdDate: $("kCreated").value || todayISO(), dueDate: $("kDue").value, projectId: $("kProj").value, sectionId: $("kProj").value && sectionName($("kProj").value, $("kSec").value) ? $("kSec").value : "", requirementId: $("kReq").value, notes: $("kNotes").value.trim() };
       const btn = ev.target.querySelector("button[type=submit]"); btn.disabled = true;
       try {
         if (isNewT) { const tt = $("tTitle"); if (tt) tt.value = ""; await createTask(f); toast("تمت إضافة المهمة"); }
@@ -1087,13 +1157,14 @@ function renderEditor() {
     return;
   }
   const isNew = e.mode === "req-new";
-  const r = isNew ? { projectId: e.projectId || state.projectId || "", requestDate: todayISO(), priority: "medium", status: "new" } : state.reqs.get(e.id);
+  const r = isNew ? { projectId: e.projectId || state.projectId || "", sectionId: e.sectionId || "", requestDate: todayISO(), priority: "medium", status: "new" } : state.reqs.get(e.id);
   if (!r) { closeDetail(); return; }
   if (!projList().length) { d.innerHTML = `<div class="d-top"><h2 style="flex:1">أضيفي مشروعاً أولاً</h2><button class="btn ghost" data-close type="button">إغلاق</button></div><p class="muted">كل متطلب يتبع مشروعاً.</p><button class="btn primary" type="button" id="goNewProj">مشروع جديد</button>`; d.querySelector("[data-close]").onclick = closeDetail; $("goNewProj").onclick = () => openEditor("proj-new"); return; }
   d.innerHTML = `<div class="d-top"><div style="flex:1;min-width:0">${isNew ? "" : `<span class="d-code">${esc(r.id)}</span>`}<h2>${isNew ? "متطلب جديد" : "تعديل المتطلب"}</h2></div><button class="btn ghost" data-close type="button">إغلاق</button></div>
     <form class="edit-form" id="editForm">
       <label class="field full">عنوان المتطلب <span class="req-label">*</span><input id="eTitle" required value="${esc(r.title || "")}"></label>
       <label class="field">المشروع <span class="req-label">*</span><select id="eProj" required>${projList().map(p => `<option value="${esc(p.id)}" ${p.id === r.projectId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+      <label class="field" id="eSecWrap" ${sectionsOf(r.projectId || projList()[0]?.id).length ? "" : "hidden"}>القسم<select id="eSec">${sectionOptions(r.projectId || projList()[0]?.id, r.sectionId)}</select></label>
       <label class="field">الحالة<select id="eStatus">${opt(Object.fromEntries(STATUSES.map(x => [x.key, x.label])), r.status)}</select></label>
       <label class="field">مقدم الطلب<input id="eRequester" value="${esc(r.requester || "")}"></label>
       <label class="field">الجهة المسؤولة<input id="eResp" value="${esc(r.responsible || "")}"></label>
@@ -1108,13 +1179,14 @@ function renderEditor() {
     </form>`;
   d.querySelector("[data-close]").onclick = closeDetail;
   $("eCancel").onclick = () => { if (isNew) closeDetail(); else { state.editing = null; renderDetail(); } };
+  $("eProj").onchange = () => { const pid = $("eProj").value; $("eSec").innerHTML = sectionOptions(pid, ""); $("eSecWrap").hidden = !sectionsOf(pid).length; };
   $("eDel")?.addEventListener("click", () => { e.confirmDel = true; renderEditor(); });
   $("eDelYes")?.addEventListener("click", async () => { try { await state.db.doc("requirements/" + r.id).delete(); closeDetail(); toast("تم حذف المتطلب"); } catch (err) { toast("تعذر الحذف: " + (err.message || err.code || "")); } });
   $("editForm").onsubmit = async ev => {
     ev.preventDefault();
     const title = $("eTitle").value.trim(); if (!title) return;
     const now = new Date().toISOString(); const status = $("eStatus").value; const note = $("eStatusNote").value.trim();
-    const data = { title, projectId: $("eProj").value, requester: $("eRequester").value.trim(), responsible: $("eResp").value.trim(),
+    const data = { title, projectId: $("eProj").value, sectionId: sectionName($("eProj").value, $("eSec").value) ? $("eSec").value : "", requester: $("eRequester").value.trim(), responsible: $("eResp").value.trim(),
       requestDate: $("eReqDate").value || todayISO(), targetDate: $("eTarget").value, priority: $("ePrio").value, description: $("eDesc").value.trim(), notes: $("eNotes").value.trim(), updatedAt: now };
     const btn = ev.target.querySelector("button[type=submit]"); btn.disabled = true;
     try {
@@ -1144,7 +1216,7 @@ function renderDetail() {
   d.innerHTML = `
     <div class="d-top"><div style="flex:1;min-width:0"><span class="d-code">${esc(r.id)}</span><h2>${esc(r.title)}</h2></div>
       <button class="btn" data-edit type="button">تعديل</button><button class="btn ghost" data-close type="button">إغلاق</button></div>
-    <div class="d-proj">المشروع: <button type="button" class="crumb" data-dproj style="display:inline">${esc(projName(r.projectId))}</button></div>
+    <div class="d-proj">المشروع: <button type="button" class="crumb" data-dproj style="display:inline">${esc(projName(r.projectId))}</button>${sectionName(r.projectId, r.sectionId) ? ` · القسم: <span class="sec-tag">${esc(sectionName(r.projectId, r.sectionId))}</span>` : ""}</div>
     ${pill(r.status)} ${prio(r.priority)}
     <div class="steps" aria-hidden="true">${steps}</div>
     <div class="steps-label">${s.step >= 0 ? `المرحلة ${s.step + 1} من ${STEP_COUNT}: من وصول المتطلب إلى الرفع على البيئة الحية` : "المتطلب خارج مسار العمل حالياً"}</div>
@@ -1196,6 +1268,7 @@ async function createTask(f, log) {
   const doc = { title: String(f.title), type: TASK_TYPES[f.type] ? f.type : "other", status: TASK_STATUSES[f.status] ? f.status : "todo",
     dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(f.dueDate)) ? String(f.dueDate) : "", projectId: state.projects.has(f.projectId) ? f.projectId : "",
     requirementId: state.reqs.has(f.requirementId) ? f.requirementId : "", notes: String(f.notes || ""),
+    sectionId: f.projectId && sectionName(f.projectId, f.sectionId) ? String(f.sectionId) : "",
     createdDate: /^\d{4}-\d{2}-\d{2}$/.test(String(f.createdDate)) ? String(f.createdDate) : todayISO(), createdAt: now, updatedAt: now, doneAt: "" };
   await writeDoc("tasks/" + id, doc, log);
   state.tasks.set(id, { id, ...doc });
@@ -1236,6 +1309,40 @@ function mkTools(log, onAction) {
         await updateDoc("projects/" + p.id, patch, log);
         onAction(`عدّل مشروع «${patch.name || p.name}»`, null, p.id); return { ok: true };
       } },
+    { name: "add_section", description: "Add a section (sub-area) inside a project, e.g. واجهة المستخدم or التكاملات. Requirements and tasks can then be put in it.",
+      inputSchema: { type: "object", properties: { project_id: S, name: S }, required: ["project_id", "name"] },
+      async execute(i) {
+        const p = findProject(i.project_id); if (!p) throw new Error("Project not found");
+        const name = String(i.name || "").trim(); if (!name) throw new Error("name is required");
+        const ex = findSection(p.id, name); if (ex) return { ok: true, section_id: ex.id, note: "already exists" };
+        const sec = { id: "s_" + rid(), name }; const list = [...sectionsOf(p.id), sec];
+        await updateDoc("projects/" + p.id, { sections: list, updatedAt: new Date().toISOString() }, log);
+        state.projects.set(p.id, { ...state.projects.get(p.id), sections: list });
+        onAction(`أضاف قسم «${name}» في مشروع «${p.name}»`, null, p.id); return { ok: true, section_id: sec.id };
+      } },
+    { name: "update_section", description: "Rename a section of a project.",
+      inputSchema: { type: "object", properties: { project_id: S, section: { type: "string", description: "Section id or current name" }, new_name: S }, required: ["project_id", "section", "new_name"] },
+      async execute(i) {
+        const p = findProject(i.project_id); if (!p) throw new Error("Project not found");
+        const sec = findSection(p.id, i.section); if (!sec) throw new Error("Section not found. Sections: " + (sectionsOf(p.id).map(x => x.name).join(", ") || "none"));
+        const name = String(i.new_name || "").trim(); if (!name) throw new Error("new_name is required");
+        const list = sectionsOf(p.id).map(x => x.id === sec.id ? { ...x, name } : x);
+        await updateDoc("projects/" + p.id, { sections: list, updatedAt: new Date().toISOString() }, log);
+        state.projects.set(p.id, { ...state.projects.get(p.id), sections: list });
+        onAction(`غيّر اسم القسم «${sec.name}» إلى «${name}»`, null, p.id); return { ok: true };
+      } },
+    { name: "delete_section", description: "Delete a section. Its requirements and tasks stay in the project without a section. Only when the user asked.",
+      inputSchema: { type: "object", properties: { project_id: S, section: { type: "string", description: "Section id or name" } }, required: ["project_id", "section"] },
+      async execute(i) {
+        const p = findProject(i.project_id); if (!p) throw new Error("Project not found");
+        const sec = findSection(p.id, i.section); if (!sec) throw new Error("Section not found");
+        for (const r of reqsOf(p.id).filter(r => r.sectionId === sec.id)) await updateDoc("requirements/" + r.id, { sectionId: "" }, log);
+        for (const t of taskList().filter(t => t.projectId === p.id && t.sectionId === sec.id)) await updateDoc("tasks/" + t.id, { sectionId: "" }, log);
+        const list = sectionsOf(p.id).filter(x => x.id !== sec.id);
+        await updateDoc("projects/" + p.id, { sections: list, updatedAt: new Date().toISOString() }, log);
+        state.projects.set(p.id, { ...state.projects.get(p.id), sections: list });
+        onAction(`حذف القسم «${sec.name}» من مشروع «${p.name}»`, null, p.id); return { ok: true };
+      } },
     { name: "delete_project", description: "Delete a project. If it still has requirements you must pass delete_requirements=true (they are deleted too) only when the user clearly asked for that.",
       inputSchema: { type: "object", properties: { project_id: S, delete_requirements: { type: "boolean" } }, required: ["project_id"] },
       async execute(i) {
@@ -1251,16 +1358,18 @@ function mkTools(log, onAction) {
         project_id: S, title: { type: "string", description: "Short Arabic title" }, description: { type: "string", description: "Full requirement details" },
         requester: { type: "string", description: "Person who requested it" }, responsible: { type: "string", description: "Responsible party / team" },
         request_date: S, target_date: { type: "string", description: "Expected go-live date YYYY-MM-DD, if known" },
-        priority: { type: "string", enum: ["high", "medium", "low"] }, status: statusEnum, note: S,
+        priority: { type: "string", enum: ["high", "medium", "low"] }, status: statusEnum, note: S, section: { type: "string", description: "Section id or name inside the project (must already exist; use add_section first). Empty string removes the section." },
       }, required: ["project_id", "title"] },
       async execute(i) {
         const p = findProject(i.project_id); if (!p) throw new Error("Project not found; create it first or ask the user");
         const title = String(i.title || "").trim(); if (!title) throw new Error("title is required");
+        const sec = i.section ? findSection(p.id, i.section) : null;
+        if (i.section && !sec) throw new Error("Section not found in this project. Sections: " + (sectionsOf(p.id).map(x => x.name).join(", ") || "none"));
         const id = nextReqCode(); const now = new Date().toISOString();
         const status = ST[i.status] ? String(i.status) : "new";
         const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v));
         await writeDoc("requirements/" + id, {
-          projectId: p.id, title, description: String(i.description || ""), requester: String(i.requester || ""), responsible: String(i.responsible || ""),
+          projectId: p.id, sectionId: sec ? sec.id : "", title, description: String(i.description || ""), requester: String(i.requester || ""), responsible: String(i.responsible || ""),
           requestDate: isDate(i.request_date) ? String(i.request_date) : todayISO(), targetDate: isDate(i.target_date) ? String(i.target_date) : "",
           priority: PRIORITIES[i.priority] ? String(i.priority) : "medium", status, notes: "",
           history: [{ status, at: now, note: String(i.note || "تم استلام المتطلب") }], createdAt: now, updatedAt: now,
@@ -1271,7 +1380,7 @@ function mkTools(log, onAction) {
     { name: "update_requirement", description: "Edit a requirement and/or change its status. When status changes, a history entry is added with status_note. Use project_id to move it to another project.",
       inputSchema: { type: "object", properties: {
         requirement_id: S, status: statusEnum, status_note: S, title: S, description: S, requester: S, responsible: S,
-        request_date: S, target_date: S, priority: { type: "string", enum: ["high", "medium", "low"] }, notes: S, project_id: S,
+        request_date: S, target_date: S, priority: { type: "string", enum: ["high", "medium", "low"] }, notes: S, project_id: S, section: { type: "string", description: "Section id or name inside the project (must already exist; use add_section first). Empty string removes the section." },
       }, required: ["requirement_id"] },
       async execute(i) {
         const r0 = findReq(i.requirement_id); if (!r0) throw new Error("Requirement not found");
@@ -1279,7 +1388,12 @@ function mkTools(log, onAction) {
         const now = new Date().toISOString(); const patch = { updatedAt: now };
         const map = { title: "title", description: "description", requester: "requester", responsible: "responsible", notes: "notes", request_date: "requestDate", target_date: "targetDate", priority: "priority" };
         for (const [k, f] of Object.entries(map)) if (i[k] != null) patch[f] = String(i[k]);
-        if (i.project_id != null) { const p = findProject(i.project_id); if (!p) throw new Error("Target project not found"); patch.projectId = p.id; }
+        if (i.project_id != null) { const p = findProject(i.project_id); if (!p) throw new Error("Target project not found"); patch.projectId = p.id; if (p.id !== r.projectId && i.section == null) patch.sectionId = ""; }
+        if (i.section != null) {
+          const pid = patch.projectId || r.projectId;
+          if (String(i.section).trim() === "") patch.sectionId = "";
+          else { const sec = findSection(pid, i.section); if (!sec) throw new Error("Section not found in this project. Sections: " + (sectionsOf(pid).map(x => x.name).join(", ") || "none")); patch.sectionId = sec.id; }
+        }
         const changes = []; const hist = Array.isArray(r.history) ? r.history : [];
         if (i.status != null && ST[i.status] && i.status !== r.status) {
           patch.status = String(i.status); patch.history = [...hist, { status: patch.status, at: now, note: String(i.status_note || "") }];
@@ -1291,15 +1405,18 @@ function mkTools(log, onAction) {
       } },
     { name: "add_task", description: "Add a general work task that is not itself a requirement: send an email, arrange/attend a meeting, follow up with someone, write a document, or any side task. Optionally link to a project and/or requirement. due_date YYYY-MM-DD.",
       inputSchema: { type: "object", properties: { title: { type: "string", description: "Short Arabic task title" }, type: { type: "string", enum: Object.keys(TASK_TYPES) },
-        due_date: { type: "string", description: "Delivery due date YYYY-MM-DD" }, created_date: { type: "string", description: "Task creation date YYYY-MM-DD (default today)" }, project_id: S, requirement_id: S, notes: { type: "string", description: "Task details: email content, recipients, meeting agenda, etc." } }, required: ["title"] },
+        due_date: { type: "string", description: "Delivery due date YYYY-MM-DD" }, created_date: { type: "string", description: "Task creation date YYYY-MM-DD (default today)" }, project_id: S, requirement_id: S, section: { type: "string", description: "Section id or name inside the project (must already exist; use add_section first). Empty string removes the section." }, notes: { type: "string", description: "Task details: email content, recipients, meeting agenda, etc." } }, required: ["title"] },
       async execute(i) {
         const title = String(i.title || "").trim(); if (!title) throw new Error("title is required");
         const p = i.project_id ? findProject(i.project_id) : null; const r = i.requirement_id ? findReq(i.requirement_id) : null;
-        const id = await createTask({ title, type: i.type, dueDate: i.due_date, projectId: p?.id || r?.projectId || "", requirementId: r?.id || "", notes: i.notes, createdDate: i.created_date }, log);
+        const pid = p?.id || r?.projectId || "";
+        const sec = pid && i.section ? findSection(pid, i.section) : null;
+        if (i.section && !sec) throw new Error("Section not found in the task's project. Sections: " + (pid ? sectionsOf(pid).map(x => x.name).join(", ") || "none" : "task has no project"));
+        const id = await createTask({ title, type: i.type, dueDate: i.due_date, projectId: pid, sectionId: sec ? sec.id : (r && !p ? r.sectionId : ""), requirementId: r?.id || "", notes: i.notes, createdDate: i.created_date }, log);
         onAction(`أضاف مهمة ${id} «${title}»${i.due_date ? ` بموعد ${i.due_date}` : ""}`); return { ok: true, task_id: id };
       } },
     { name: "update_task", description: "Edit a task or change its status (todo, doing, done). Use status=done when the user says it is finished.",
-      inputSchema: { type: "object", properties: { task_id: S, status: { type: "string", enum: Object.keys(TASK_STATUSES) }, title: S, type: { type: "string", enum: Object.keys(TASK_TYPES) }, due_date: S, created_date: S, project_id: S, requirement_id: S, notes: { type: "string", description: "Task details" } }, required: ["task_id"] },
+      inputSchema: { type: "object", properties: { task_id: S, status: { type: "string", enum: Object.keys(TASK_STATUSES) }, title: S, type: { type: "string", enum: Object.keys(TASK_TYPES) }, due_date: S, created_date: S, project_id: S, requirement_id: S, section: { type: "string", description: "Section id or name inside the project (must already exist; use add_section first). Empty string removes the section." }, notes: { type: "string", description: "Task details" } }, required: ["task_id"] },
       async execute(i) {
         const t = findTask(i.task_id); if (!t) throw new Error("Task not found");
         const patch = { updatedAt: new Date().toISOString() };
@@ -1308,7 +1425,12 @@ function mkTools(log, onAction) {
         if (i.due_date != null) patch.dueDate = String(i.due_date);
         if (i.notes != null) patch.notes = String(i.notes);
         if (i.created_date != null && /^\d{4}-\d{2}-\d{2}$/.test(String(i.created_date))) patch.createdDate = String(i.created_date);
-        if (i.project_id != null) { const p = findProject(i.project_id); patch.projectId = p ? p.id : ""; }
+        if (i.project_id != null) { const p = findProject(i.project_id); patch.projectId = p ? p.id : ""; if (patch.projectId !== t.projectId && i.section == null) patch.sectionId = ""; }
+        if (i.section != null) {
+          const pid = patch.projectId ?? t.projectId;
+          if (String(i.section).trim() === "") patch.sectionId = "";
+          else { const sec = pid ? findSection(pid, i.section) : null; if (!sec) throw new Error("Section not found in the task's project"); patch.sectionId = sec.id; }
+        }
         if (i.requirement_id != null) { const r = findReq(i.requirement_id); patch.requirementId = r ? r.id : ""; }
         if (i.status != null && TASK_STATUSES[i.status]) { patch.status = String(i.status); patch.doneAt = i.status === "done" ? patch.updatedAt : ""; }
         await updateDoc("tasks/" + t.id, patch, log);
@@ -1326,15 +1448,16 @@ function mkTools(log, onAction) {
   ];
 }
 function snapshotForAgent() {
-  const projects = projList().map(p => ({ id: p.id, name: p.name, department: p.department || undefined, description: p.description || undefined, example: p.example || undefined }));
+  const projects = projList().map(p => ({ id: p.id, name: p.name, department: p.department || undefined, description: p.description || undefined, example: p.example || undefined, sections: sectionsOf(p.id).length ? sectionsOf(p.id).map(x => ({ id: x.id, name: x.name })) : undefined }));
+  const secOf = x => sectionName(x.projectId, x.sectionId) || undefined;
   const reqs = reqList().map(r => ({
-    id: r.id, project_id: r.projectId, title: r.title, status: r.status, requester: r.requester || undefined, responsible: r.responsible || undefined,
+    id: r.id, project_id: r.projectId, section: secOf(r), title: r.title, status: r.status, requester: r.requester || undefined, responsible: r.responsible || undefined,
     request_date: r.requestDate || undefined, target_date: r.targetDate || undefined, priority: r.priority,
     description: (r.description || "").slice(0, 500) || undefined, notes: r.notes || undefined,
     history: (r.history || []).map(h => [String(h.at).slice(0, 16), h.status, h.note || ""]),
   }));
   const tl = taskList(); const tasks = [...tl.filter(t => t.status !== "done"), ...tl.filter(t => t.status === "done").slice(-30)].map(t => ({
-    id: t.id, title: t.title, type: t.type, status: t.status, created_date: taskCreated(t) || undefined, due_date: t.dueDate || undefined, project_id: t.projectId || undefined, requirement_id: t.requirementId || undefined, notes: t.notes || undefined, done_at: t.doneAt ? String(t.doneAt).slice(0, 10) : undefined }));
+    id: t.id, title: t.title, type: t.type, status: t.status, created_date: taskCreated(t) || undefined, due_date: t.dueDate || undefined, project_id: t.projectId || undefined, section: secOf(t), requirement_id: t.requirementId || undefined, notes: t.notes || undefined, done_at: t.doneAt ? String(t.doneAt).slice(0, 10) : undefined }));
   return JSON.stringify({ projects, requirements: reqs, tasks });
 }
 function rules() {
@@ -1342,7 +1465,7 @@ function rules() {
 تحدث دائماً بالعربية، بأسلوب مختصر وودود وواضح. تاريخ اليوم: ${todayISO()}.
 
 مهامك:
-- إضافة وتعديل وحذف المشاريع والمتطلبات باستخدام الأدوات المتاحة، وتحديث حالات المتطلبات.
+- إضافة وتعديل وحذف المشاريع وأقسامها والمتطلبات باستخدام الأدوات المتاحة، وتحديث حالات المتطلبات.
 - الإجابة على أي سؤال عن مشروع أو متطلب أو حالة اعتماداً على البيانات أدناه فقط. لا تخترع معلومات.
 - عندما تُعطى متطلباً جديداً: استخرج العنوان والتفاصيل ومقدم الطلب والجهة المسؤولة والتاريخ والأولوية من النص، ثم حدّد المشروع الأنسب بمقارنة المتطلب مع أسماء المشاريع ووصفها ومتطلباتها الحالية، وأضفه مباشرة واذكر أي مشروع اخترت ولماذا بجملة قصيرة. إذا لم يوجد مشروع مناسب أو كان الاختيار غير واضح بين مشروعين، اسأل قبل الإضافة واقترح إنشاء مشروع جديد عند الحاجة.
 - إذا أُعطيت عدة متطلبات دفعة واحدة، أضفها كلها.
@@ -1355,6 +1478,7 @@ function rules() {
 - المهام (tasks) شغل عام غير المتطلبات: إرسال إيميل، ترتيب اجتماع، متابعة شخص، توثيق، أو أي شغلة جانبية. إذا طلبت المستخدمة تذكيراً أو ذكرت شيئاً لازم تسويه (مثل «لازم أرسل إيميل لـ...» أو «رتب لي اجتماع مع...»)، أضفه كمهمة بالأداة add_task مع النوع المناسب والموعد إن ذُكر (حوّل «بكرة» و«الأحد الجاي» إلى تاريخ)، واربطه بالمشروع أو المتطلب إذا كان واضحاً. لا تحوّل المهمة إلى متطلب.
 - أنت لا ترسل الإيميلات ولا ترسل دعوات الاجتماعات بنفسك، لكن تقدر تكتب مسودة الإيميل أو جدول أعمال الاجتماع إذا طُلب، وتسجل المهمة للمتابعة.
 - عند السؤال «وش عندي اليوم» أو ما يشبهه، اعرض المهام المتأخرة ومهام اليوم، ثم المتطلبات التي تحتاج متابعة.
+- الأقسام (sections): كل مشروع ممكن يكون له أقسام فرعية (مثل الواجهة، التكاملات، التقارير). عند إضافة متطلب أو مهمة لمشروع فيه أقسام، اختر القسم الأنسب من أسماء الأقسام ومحتواها ومرّره في section، واذكر القسم في ردك. إذا ما في قسم مناسب اتركه بدون قسم. لا تنشئ قسماً جديداً إلا إذا طلبت المستخدمة ذلك (add_section). عند السؤال عن قسم، اعرض متطلباته ومهامه وحالاتها.
 - بعد تنفيذ أي إجراء، أكّد بجملة أو جملتين ما تم.
 
 الحالات المتاحة (المفتاح: الاسم) بترتيب المسار:
